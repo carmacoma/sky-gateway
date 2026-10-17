@@ -1,0 +1,95 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config is read from the environment (names kept from when the gateway was part of the graphics server).
+type Config struct {
+	Addr       string        // GATEWAY_ADDR: where it listens
+	DataDir    string        // GATEWAY_DATA_DIR: the cache, one folder per upstream
+	Clients    []Client      // GATEWAY_CLIENTS, or the one client made from GATEWAY_KEY
+	PublicBase string        // GATEWAY_PUBLIC_BASE: what links in served responses point at
+	CacheOnly  bool          // CACHE_ONLY: never call an upstream (a full caller's forced refresh excepted)
+	CacheDays  int           // API_CACHE_DAYS: how long a cached response is kept without being rewritten
+	CacheMaxMB int           // API_CACHE_MAX_MB: the most the cache may hold (the oldest go first)
+	TabRoot    string        // TAB_API_ROOT: the TAB racing dates endpoint
+	TabJur     string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
+	TabRPS     int           // GATEWAY_RPS: most TAB requests per second, across everything
+	ListingTTL time.Duration // GATEWAY_LISTING_SECONDS: how long the day's meetings listing is reused
+}
+
+func loadConfig() (Config, error) {
+	c := Config{
+		Addr:       env("GATEWAY_ADDR", ":8081"),
+		DataDir:    env("GATEWAY_DATA_DIR", "data"),
+		PublicBase: strings.TrimRight(env("GATEWAY_PUBLIC_BASE", ""), "/"),
+		CacheOnly:  env("CACHE_ONLY", "false") == "true",
+		CacheDays:  envInt("API_CACHE_DAYS", 7),
+		CacheMaxMB: envInt("API_CACHE_MAX_MB", 512),
+		TabRoot:    env("TAB_API_ROOT", "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/"),
+		TabJur:     env("TAB_JURISDICTION", "NSW"),
+		TabRPS:     envInt("GATEWAY_RPS", 4),
+		ListingTTL: time.Duration(envInt("GATEWAY_LISTING_SECONDS", 20)) * time.Second,
+	}
+	clients, err := parseClients(env("GATEWAY_CLIENTS", ""), env("GATEWAY_KEY", ""))
+	c.Clients = clients
+	return c, err
+}
+
+// parseClients reads "name:key" or "name:key:full" items, separated by commas. The older single GATEWAY_KEY is one reader called "default".
+// With neither the gateway has nobody it would answer, so that is an error.
+func parseClients(list, legacyKey string) ([]Client, error) {
+	var out []Client
+	seen := map[string]bool{}
+	for _, item := range strings.Split(list, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		parts := strings.Split(item, ":")
+		if len(parts) < 2 || len(parts) > 3 || parts[0] == "" || len(parts[1]) < 16 {
+			return nil, fmt.Errorf("GATEWAY_CLIENTS item %q: want name:key or name:key:full, with a key of at least 16 characters", parts[0])
+		}
+		scope := ScopeRead
+		if len(parts) == 3 {
+			switch parts[2] {
+			case "full":
+				scope = ScopeFull
+			case "read":
+			default:
+				return nil, fmt.Errorf("GATEWAY_CLIENTS item %q: the scope is read or full, not %q", parts[0], parts[2])
+			}
+		}
+		if seen[parts[1]] {
+			return nil, fmt.Errorf("GATEWAY_CLIENTS: two clients share a key (%q)", parts[0])
+		}
+		seen[parts[1]] = true
+		out = append(out, Client{Name: parts[0], Key: parts[1], Scope: scope})
+	}
+	if legacyKey != "" && !seen[legacyKey] {
+		out = append(out, Client{Name: "default", Key: legacyKey, Scope: ScopeRead})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("set GATEWAY_CLIENTS (name:key[:full], comma separated; keys of at least 16 characters) or GATEWAY_KEY: the gateway answers nobody without a key")
+	}
+	return out, nil
+}
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func envInt(key string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(key)); err == nil && v > 0 {
+		return v
+	}
+	return def
+}
