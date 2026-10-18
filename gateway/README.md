@@ -1,0 +1,87 @@
+# Gateway
+
+The one place the system calls outside APIs from, as its own service. The graphics server and the Tips Portal ask the gateway for an API's data instead of calling the API themselves, and the gateway
+
+- **answers from its cache** while a copy is fresh enough, with a time to live that depends on what the data is (a race hours from the jump changes slowly; one about to close changes constantly);
+- **shares** one request between callers that want the same URL at once;
+- **spaces requests out** to the upstream's budget (`GATEWAY_RPS`) however many callers there are;
+- **opens a circuit breaker** after a 403 or 429, or repeated failures, and backs off, serving the last good copy meanwhile;
+- **remembers** a 404 or a rejection for a while, so a bad URL is not asked for again;
+- **keeps its cache on disk**, so a restart (or a stretch with the upstream down) still has the data.
+
+So how often an API is called depends on its budget and the data, never on how often anything asks. TAB is the first upstream; a second API is one more file (see "Adding an upstream").
+
+It is a Go service with no dependencies beyond the standard library, with its own module (`gateway/go.mod`) and nothing shared with the graphics server's code: the only link is HTTP.
+
+## Run it
+
+```sh
+# Docker (not started by default; port 8082 while the graphics server still has its own gateway endpoint on 8081)
+GATEWAY_CLIENTS=portal:<16+ character key>,graphics:<another>:full docker compose --profile gateway up --build -d gateway
+
+# Without Docker
+cd gateway && GATEWAY_CLIENTS=... go run .
+```
+
+It refuses to start without at least one client, so it never answers anybody who has no key.
+
+## Using it
+
+Every request needs `x-gateway-key`, and the key says who is asking and what they may ask for. Every upstream is served under its own name, at the upstream's own paths, so anything written for the API works by changing its base URL:
+
+| Request | Answer |
+| --- | --- |
+| `GET /tab/v1/tab-info-service/racing/dates` | TAB's list of dates |
+| `GET /tab/v1/tab-info-service/racing/dates/<date>/meetings` | a day's meetings |
+| `GET /tab/v1/tab-info-service/racing/dates/<date>/meetings/<R\|H\|G>/<venue>/races/<n>` | one race |
+| `GET /gateway/status` | what each upstream's engine has done (requests, cache hits, stale answers, the breaker) |
+| `GET /healthz` | `ok`, no key needed: for a health check |
+
+The links inside an answer are rewritten to point at the gateway (at `GATEWAY_PUBLIC_BASE`, or the address the request came to), so a caller that follows them stays on it.
+
+### Who may ask for what (scopes)
+
+| Scope | For | May ask |
+| --- | --- | --- |
+| `read` (default) | another system that wants the data (the Tips Portal) | the three paths above, with the configured jurisdiction; a copy that is not held is fetched only for dates close to today, so it can't be used to sweep the API |
+| `full` | the system that runs on this data (the graphics server) | anything under `.../racing/dates` (a race's form, its exacta approximates), with its own query (a tote's `jurisdiction`), any date; it may also force a refresh |
+
+Both still share the cache, the budget and the breaker. A `full` key is a secret like any other: give each caller its own, so one can be withdrawn without the rest.
+
+### How fresh
+
+A read is answered from the cache however old (`x-data-age-ms` says how old; `x-data-stale: 1` means it is past its time to live), with a refresh started in the background. A caller that needs better says so in a request header:
+
+| Header | Does |
+| --- | --- |
+| `x-max-age-ms: N` | wait for a copy no older than N ms (never more often than every 2 s) |
+| `x-gateway-fresh: ttl` | wait for a copy within the data's own time to live |
+| `x-gateway-force: 1` | refresh even if the copy is fresh (`full` only; still limited, shared and under the breaker) |
+
+A response also carries `x-data-fetched: 1` when this request made an upstream call, and `x-data-error` with the reason when what it returns is an older copy served because the upstream could not be asked. If the upstream cannot be asked and nothing is held, the answer is a 502; a path the upstream has no data for is a 404.
+
+## Settings (environment)
+
+| Variable | Default | |
+| --- | --- | --- |
+| `GATEWAY_CLIENTS` | none | `name:key[:full]`, comma separated; keys of at least 16 characters |
+| `GATEWAY_KEY` | none | the older single key: one `read` client called `default` |
+| `GATEWAY_ADDR` | `:8081` | where it listens |
+| `GATEWAY_DATA_DIR` | `data` (`/data` in Docker) | the cache, one folder per upstream |
+| `GATEWAY_PUBLIC_BASE` | from the request | what links in answers point at, e.g. `https://gateway.example` |
+| `CACHE_ONLY` | `false` | never call an upstream: serve what the cache holds (a `full` caller's forced refresh excepted) |
+| `API_CACHE_DAYS`, `API_CACHE_MAX_MB` | `7`, `512` | how long a copy is kept without being rewritten, and the most the cache may hold (the oldest go first) |
+| `TAB_API_ROOT` | the beta TAB API | the TAB racing dates endpoint (or a stand-in such as `server/fakeapi`) |
+| `TAB_JURISDICTION` | `NSW` | added to a request that has none |
+| `GATEWAY_RPS` | `4` | most TAB requests per second, across everything |
+| `GATEWAY_LISTING_SECONDS` | `20` | how long the day's meetings listing is reused |
+
+The gateway speaks plain HTTP. Put it behind the TLS front door (or a reverse proxy) for anything off a trusted network, and set `GATEWAY_PUBLIC_BASE` to its public address.
+
+## Adding an upstream
+
+An upstream is a type that satisfies `Upstream` (`upstream.go`): its name (the first path segment and the cache folder), a label for logs, its request budget, how long each kind of its data is worth keeping (`TTL`), how a request path maps to its URL for each scope (`Resolve`), and how its own links are pointed back at the gateway (`RewriteLinks`). `tab.go` is the example. Then `main.go` builds it with `NewEngine(upstream, &fileStore{dir: ...})` and `hub.Add(...)`. The engine, the cache, the breaker, the keys and the HTTP side are already shared.
+
+## Tests
+
+`cd gateway && go test ./...`. The engine tests (cache, sharing, limiter, breaker, 404s, sweeping) and the endpoint tests use a fake TAB; the file cache, scopes, headers, cache-only mode and the settings are tested on their own.
