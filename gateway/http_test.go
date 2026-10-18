@@ -214,3 +214,24 @@ func TestPublicBaseIsUsedForLinks(t *testing.T) {
 		t.Fatalf("links: %s", r.body)
 	}
 }
+
+// The upstream's definite answer for one URL (a 401 page, a 400 query) reaches the caller as that code, not as a 502; the answer says
+// which API it came from.
+func TestRejectionsPassThroughAndOriginIsNamed(t *testing.T) {
+	f := newFakeTAB(t)
+	g := testGateway(t, f)
+	srv := httptest.NewServer(testHub(g).Handler())
+	defer srv.Close()
+	p := gwPrefix + "/dates/" + today() + "/meetings"
+	if r := request(t, srv, p, "k", nil); r.StatusCode != 200 || r.Header.Get("x-data-origin") != strings.TrimPrefix(f.srv.URL, "http://") {
+		t.Errorf("origin: %d %q", r.StatusCode, r.Header.Get("x-data-origin"))
+	}
+	f.setStatus(401)
+	if r := request(t, srv, gwPrefix+"/dates/"+today()+"/meetings?x=1", "full", nil); r.StatusCode != 401 {
+		t.Errorf("a 401 from the upstream: %d, want 401", r.StatusCode)
+	}
+	f.setStatus(500)
+	if r := request(t, srv, gwPrefix+"/dates/"+today()+"/meetings?x=2", "full", nil); r.StatusCode != 502 {
+		t.Errorf("a 500 with nothing cached: %d, want 502", r.StatusCode)
+	}
+}

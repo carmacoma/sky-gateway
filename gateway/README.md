@@ -58,7 +58,7 @@ A read is answered from the cache however old (`x-data-age-ms` says how old; `x-
 | `x-gateway-fresh: ttl` | wait for a copy within the data's own time to live |
 | `x-gateway-force: 1` | refresh even if the copy is fresh (`full` only; still limited, shared and under the breaker) |
 
-A response also carries `x-data-fetched: 1` when this request made an upstream call, and `x-data-error` with the reason when what it returns is an older copy served because the upstream could not be asked. If the upstream cannot be asked and nothing is held, the answer is a 502; a path the upstream has no data for is a 404.
+A response also carries `x-data-fetched: 1` when this request made an upstream call, and `x-data-error` with the reason when what it returns is an older copy served because the upstream could not be asked. If the upstream cannot be asked and nothing is held, the answer is a 502; a path the upstream has no data for is a 404, and the upstream's own rejection of that URL (400, 401, 410, 422) comes back with the same code. `x-data-origin` names the API host that answered, so a stand-in can be told from the real thing.
 
 ## Settings (environment)
 
