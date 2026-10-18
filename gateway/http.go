@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -184,8 +185,16 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 			jsonError(w, http.StatusNotFound, s.up.Label()+" has no such data")
 			return
 		}
+		if errors.As(failure, &se) && isRejection(se.code) {
+			// The upstream's definite answer for this URL (a malformed query, a page that needs a login): the caller sees the same code.
+			jsonError(w, se.code, failure.Error())
+			return
+		}
 		jsonError(w, http.StatusBadGateway, failure.Error())
 		return
+	}
+	if o, err := url.Parse(u); err == nil {
+		w.Header().Set("x-data-origin", o.Host) // which API answered, so a stand-in can be told from the real one
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
