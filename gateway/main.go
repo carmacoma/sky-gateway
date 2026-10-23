@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -23,27 +24,36 @@ func main() {
 
 	hub := NewHub(cfg.Clients, cfg.PublicBase, cfg.CacheOnly)
 
-	// One upstream, TAB. A second API is another Upstream (see upstream.go) added here with its own folder in the cache.
-	tab := newTabUpstream(cfg.TabRoot, cfg.TabJur, cfg.TabRPS, cfg.ListingTTL)
-	store := &fileStore{dir: filepath.Join(cfg.DataDir, tab.Name())}
-	eng := NewEngine(tab, store)
-	hub.Add(tab, eng)
-	go eng.Run(ctx)
-	go func() {
-		for {
-			store.Sweep(time.Now(), time.Duration(cfg.CacheDays)*24*time.Hour, int64(cfg.CacheMaxMB)<<20)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(time.Hour):
+	// An upstream is added here with its own folder in the cache, its engine and a sweep of its files (see upstream.go): TAB, and the
+	// third-party tips feed when TIPS_FEED_URL is set.
+	add := func(up Upstream) {
+		store := &fileStore{dir: filepath.Join(cfg.DataDir, up.Name())}
+		eng := NewEngine(up, store)
+		hub.Add(up, eng)
+		go eng.Run(ctx)
+		go func() {
+			for {
+				store.Sweep(time.Now(), time.Duration(cfg.CacheDays)*24*time.Hour, int64(cfg.CacheMaxMB)<<20)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Hour):
+				}
 			}
-		}
-	}()
+		}()
+	}
+	tab := newTabUpstream(cfg.TabRoot, cfg.TabJur, cfg.TabRPS, cfg.ListingTTL)
+	add(tab)
+	feed := ""
+	if f := newFeedUpstream(cfg.FeedURL, cfg.FeedTTL, 1); f != nil {
+		add(f)
+		feed = fmt.Sprintf(", %s=%s%s (every %s at most)", f.Name(), f.target.Host, f.path, cfg.FeedTTL)
+	}
 
 	mode := "live"
 	if cfg.CacheOnly {
 		mode = "cache only"
 	}
-	log.Printf("config: %s, %d clients, %s=%s (%d requests/s), cache %s", mode, len(cfg.Clients), tab.Name(), cfg.TabRoot, cfg.TabRPS, cfg.DataDir)
+	log.Printf("config: %s, %d clients, %s=%s (%d requests/s)%s, cache %s", mode, len(cfg.Clients), tab.Name(), cfg.TabRoot, cfg.TabRPS, feed, cfg.DataDir)
 	hub.Serve(ctx, cfg.Addr)
 }

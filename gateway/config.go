@@ -21,6 +21,8 @@ type Config struct {
 	TabJur     string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
 	TabRPS     int           // GATEWAY_RPS: most TAB requests per second, across everything
 	ListingTTL time.Duration // GATEWAY_LISTING_SECONDS: how long the day's meetings listing is reused
+	FeedURL    string        // TIPS_FEED_URL: the third-party tips feed (see tipsfeed.go); empty leaves it out
+	FeedTTL    time.Duration // TIPS_FEED_SECONDS: how long a copy of it is reused
 }
 
 func loadConfig() (Config, error) {
@@ -35,6 +37,11 @@ func loadConfig() (Config, error) {
 		TabJur:     env("TAB_JURISDICTION", "NSW"),
 		TabRPS:     envInt("GATEWAY_RPS", 4),
 		ListingTTL: time.Duration(envInt("GATEWAY_LISTING_SECONDS", 20)) * time.Second,
+		FeedURL:    env("TIPS_FEED_URL", ""),
+		FeedTTL:    time.Duration(envInt("TIPS_FEED_SECONDS", 30)) * time.Second,
+	}
+	if c.FeedURL != "" && newFeedUpstream(c.FeedURL, c.FeedTTL, 1) == nil {
+		return c, fmt.Errorf("TIPS_FEED_URL %q is not an http(s) address with a path", c.FeedURL)
 	}
 	clients, err := parseClients(env("GATEWAY_CLIENTS", ""), env("GATEWAY_KEY", ""))
 	c.Clients = clients
