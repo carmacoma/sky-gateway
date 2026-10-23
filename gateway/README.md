@@ -9,7 +9,7 @@ The one place the system calls outside APIs from, as its own service. The graphi
 - **remembers** a 404 or a rejection for a while, so a bad URL is not asked for again;
 - **keeps its cache on disk**, so a restart (or a stretch with the upstream down) still has the data.
 
-So how often an API is called depends on its budget and the data, never on how often anything asks. TAB is the first upstream; a second API is one more file (see "Adding an upstream").
+So how often an API is called depends on its budget and the data, never on how often anything asks. TAB is the first upstream, and the third-party tips feed for the Tips Portal the second (set `TIPS_FEED_URL`); a further API is one more file (see "Adding an upstream").
 
 It is a Go service with no dependencies beyond the standard library, with its own module (`gateway/go.mod`) and nothing shared with the graphics server's code: the only link is HTTP.
 
@@ -75,6 +75,8 @@ A response also carries `x-data-fetched: 1` when this request made an upstream c
 | `TAB_JURISDICTION` | `NSW` | added to a request that has none |
 | `GATEWAY_RPS` | `4` | most TAB requests per second, across everything |
 | `GATEWAY_LISTING_SECONDS` | `20` | how long the day's meetings listing is reused |
+| `TIPS_FEED_URL` | none | the third-party tips feed (`tipsfeed.go`), e.g. `https://sra-digiapi.skyracing.cloud/ott-tips?server=c&legacy=0&asjson=true`. Served at `/tipsfeed/<its last path segment>` (`/tipsfeed/ott-tips`) whatever query a caller sends, to both kinds of key. Only a machine the feed allows (the NUC) can reach it |
+| `TIPS_FEED_SECONDS` | `30` | how long a copy of the feed is reused |
 
 The gateway speaks plain HTTP. Put it behind the TLS front door (or a reverse proxy) for anything off a trusted network, and set `GATEWAY_PUBLIC_BASE` to its public address.
 

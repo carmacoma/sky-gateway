@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParseClients(t *testing.T) {
 	const k1, k2 = "0123456789abcdef", "fedcba9876543210"
@@ -23,5 +26,18 @@ func TestParseClients(t *testing.T) {
 		if _, err := parseClients(list, ""); err == nil {
 			t.Errorf("%s: accepted %q", name, list)
 		}
+	}
+}
+
+func TestFeedURLIsChecked(t *testing.T) {
+	t.Setenv("GATEWAY_KEY", "0123456789abcdef")
+	t.Setenv("TIPS_FEED_URL", "not a url")
+	if _, err := loadConfig(); err == nil {
+		t.Error("a bad TIPS_FEED_URL should be an error")
+	}
+	t.Setenv("TIPS_FEED_URL", "https://sra.example/ott-tips?server=c")
+	c, err := loadConfig()
+	if err != nil || c.FeedURL == "" || c.FeedTTL != 30*time.Second {
+		t.Errorf("%+v %v", c, err)
 	}
 }
