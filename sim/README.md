@@ -5,13 +5,15 @@ One small server (own Go module, standard library only) that answers like the AP
 | Fake | Served at | A caller sets | State |
 | --- | --- | --- | --- |
 | TAB racing | `/v1/tab-info-service/racing/dates/...` | the gateway's `TAB_API_ROOT=http://localhost:8095/v1/tab-info-service/racing/dates/` | built (the old `server/fakeapi`) |
-| Sky tips feed | `/ott-tips` | the gateway's `TIPS_FEED_URL=http://localhost:8095/ott-tips` | answers 501 until built |
+| Sky tips feed | `/ott-tips` | the gateway's `TIPS_FEED_URL=http://localhost:8095/ott-tips` | built: made from TAB's day |
 | Sky Data-DigiAPI | `/meetings`, `/races`, `/racetips`, `/racedetails`, `/racerunners`, `/raceresults`, `/exoticresults`, `/racepools`, `/rundown`, `/races-schedule-by-channel`, `/tab-odd-runners-market-order` | whatever reads it | answers 501 until built |
 
     cd sim && go run .          # :8095
     cd sim && go test ./...
 
-TAB replays the recording the graphics server writes in live mode (`SIM_DATA`, default `../server/fixtures/live`), falling back to the checked-in fixtures (`SIM_FIXTURES`). It rewrites links to itself (`SIM_PUBLIC_BASE`), shifts timestamps so the earliest race still to run is five minutes away (`SIM_SHIFT=false` to keep real times), and makes up a field for a race with no recording (`SIM_GENERATE=false` to 404 instead). Other settings: `LISTEN` (default `:8095`).
+TAB replays the recording the graphics server writes in live mode (`SIM_DATA`, default `../server/fixtures/live`) or a crawl file (`SIM_DATA=tab-crawl.jsonl.gz`, from `server crawl`: see the main README), falling back to the checked-in fixtures (`SIM_FIXTURES`). It presents the day that has the most race details under a venue code: a crawl also holds the days to come, which are mostly fixed-odds only and have no codes (the 2026-10-13 to 17 crawl's best day is the 14th: 49 of 58 meetings have a code, and the sim then tips Eagle Farm, Rosehill, Caulfield and others). **The recorded day is presented as today:** every plain date (`meetingDate`, the dates list, `/dates/<date>` in paths and links) moves by the whole days between the recording's latest day and today in Sydney, as the timestamps already move, so a caller that only asks for dates near today (the gateway's readers do) behaves as on a real race day. It rewrites links to itself (`SIM_PUBLIC_BASE`), shifts timestamps so the earliest race still to run is five minutes away (`SIM_SHIFT=false` to keep real times), and makes up a field for a race with no recording (`SIM_GENERATE=false` to 404 instead). Other settings: `LISTEN` (default `:8095`), `SIM_TIPS_MEETINGS` (how many Australian meetings have tips, default 6; 0 for all).
+
+**The tips feed** is made from the day's racing in the TAB fake, so the two agree. Five made-up tipsters (two race callers, two form experts, and a one-name brand) tip every race of the first few Australian meetings, four places each, drawn from the tipster, day, venue and race, so the same racing gives the same tips every time. A runner scratched in TAB is dropped from the tips that picked it and leaves a gap in the places, as in the real feed; a Special pick comes as two rows (Special 0, then 1); `BravoCode` is TAB's venue code, `SkyTrackCode` is another for a few (KGR and KEG); harness is `T` (TAB says `H`). The fixtures' own races have many scratchings, so a good share of the tips are short. The output goes through the portal's real parser without a problem.
 
 ## The world, and the controls
 
@@ -26,6 +28,23 @@ The fakes share one world: a clock, a failure switch per API and a scripted time
 | `POST /__sim/timeline` `[{"at":"+2m", ...event...}]` / `GET` | script changes: `at` is `+duration` after the world started, or an RFC 3339 time. The clock moves them too |
 | `POST /__sim/reset` | the clock, the switches, the timeline and each API's own changes |
 
-Events so far: `tab` `race-status` (a race's `raceStatus` in the meetings list and its detail). Scratchings and the Sky fakes' events come with them.
+Events so far, all for `tab`: `race-status` (params `meeting` `R/RKE`, `race`, `status`: a race's `raceStatus` in the meetings list and its detail) and `scratch` (params `meeting`, `race`, `runner`, and `status` `Scratched` or `LateScratched`, the default: the runner appears in the meetings list's `scratchings` and is flagged in the race detail, and drops out of the tips feed). The Data-DigiAPI's events come with it.
 
 `server/fakeapi` is the same TAB replay as before; it goes when everything points at `sim`.
+
+## Running the whole stack against it
+
+    SIM=1 scripts/dev-stack.sh            # sim, gateway (TAB and tips feed upstreams pointed at it), NATS, the server in live mode, the displays
+
+Then, with the Tips Portal running with `GATEWAY_URL=http://localhost:8081`, `GATEWAY_KEY=dev-portal-key-00000`, `FEED_URL=http://localhost:8081/tipsfeed/ott-tips` (and `PORTAL_URL`/`PORTAL_KEY` given to `dev-stack.sh` so the server reads its tips), a scratching made in the simulator reaches everything:
+
+    curl -XPOST localhost:8095/__sim/event -d '{"api":"tab","kind":"scratch","params":{"meeting":"R/BNY","race":"1","runner":"5"}}'
+    node scripts/sim-check.mjs BNY 1 --show   # the server's view: the race's scratchings, the tips, the event log
+
+The gateway answers from its copy and refreshes in the background (the tips feed's copy lives 30 seconds), so a change can take one more portal import, or one more server poll, to show.
+
+`node scripts/sim-e2e.mjs` (`npm run e2e:sim`) does the above and checks it: it starts the stack, makes a scratching and asserts that it arrives in the tips feed, the gateway, the server's event log and racing data and, with `PORTAL_DIR=../tips-portal`, in the portal's tip for the tipster (the lower picks move up) and then on the server. 28 checks with the portal (16 without), about two minutes; it stops what it started (`KEEP=1` leaves it).
+
+### On macOS
+
+`scripts/dev-stack.sh` and `sim-e2e.mjs` work on macOS (bash 3.2 is enough; `setsid` is replaced by perl, which macOS has). You need Go 1.26 (`go version`), Node 22 (`node -v`), `brew install nats-server`, and `npm install` in the repository root. `sim-e2e.mjs` starts no web apps (`NO_APPS=1`). With the portal: `PORTAL_DIR=../tips-portal node scripts/sim-e2e.mjs` (run `npm install` there too; Node 22.13 or newer for `node:sqlite`).

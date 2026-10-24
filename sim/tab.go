@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +26,8 @@ import (
 // recording gets a made-up field built from a real one (marked _fake) unless SIM_GENERATE=false. With no recording at all it serves the
 // checked-in fixtures.
 //
-// Events: kind race-status, params meeting (R/RKE), race (2) and status (Closed).
+// Events: race-status (params meeting R/RKE, race 2, status Closed) and scratch (params meeting, race, runner, and status Scratched or
+// LateScratched, the default): the runner appears in the meetings list's scratchings and is flagged in the race detail.
 
 const (
 	realHost = "https://api.beta.tab.com.au"
@@ -53,18 +55,92 @@ type tabAPI struct {
 	source  string
 	count   int
 
-	mu       sync.Mutex
-	status   map[string]string // "R/RKE/2" -> status
-	template []byte            // a real race detail to build made-up ones from
+	mu          sync.Mutex
+	status      map[string]string             // "R/RKE/2" -> status
+	scratch     map[string]map[int]string     // "R/RKE/2" -> runner number -> Scratched or LateScratched
+	names       map[string]map[int]string     // "R/RKE/2" -> runner number -> name, for the scratchings the timeline makes
+	template    []byte                        // a real race detail to build made-up ones from
+	fromDate    string                        // the latest day in the recording, which the day shift presents as today
+	madeCache   map[string][]byte             // made-up races by path
+	detailCache map[string]detailRunnersCache // race detail path -> its runners
 }
 
 func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift bool) *tabAPI {
-	s := &tabAPI{now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}}
+	s := &tabAPI{now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}, scratch: map[string]map[int]string{}, names: map[string]map[int]string{}}
 	s.load(dataDir, fixturesDir)
 	if shift {
 		s.shift = s.computeShift()
 	}
+	if m := datesPath.FindStringSubmatch(latestPath(s)); m != nil {
+		s.fromDate = m[1]
+	}
 	return s
+}
+
+func latestPath(s *tabAPI) string { p, _ := s.latestMeetingsPath(); return p }
+
+var sydney = func() *time.Location {
+	if l, err := time.LoadLocation("Australia/Sydney"); err == nil {
+		return l
+	}
+	return time.FixedZone("AEST", 10*3600)
+}()
+
+// today is the world's date in Sydney. When the recording is older (it always is, apart from the day it was made), the day shift presents its
+// latest day as today: the dates in paths and answers move to today, as the timestamps already do, so a caller that only asks for dates near
+// today (the gateway's readers do) works the same as it would on a real race day.
+func (s *tabAPI) today() string { return s.now().In(sydney).Format("2006-01-02") }
+
+func (s *tabAPI) dayShifted() bool {
+	return s.shift != 0 && s.fromDate != "" && s.today() != s.fromDate
+}
+
+// dayOffset is how many days the recorded day is moved to be today (0 when it is not).
+func (s *tabAPI) dayOffset() int {
+	if !s.dayShifted() {
+		return 0
+	}
+	from, err1 := time.Parse("2006-01-02", s.fromDate)
+	to, err2 := time.Parse("2006-01-02", s.today())
+	if err1 != nil || err2 != nil {
+		return 0
+	}
+	return int(to.Sub(from).Hours() / 24)
+}
+
+var (
+	datesInPath = regexp.MustCompile(`/dates/\d{4}-\d\d-\d\d`)
+	plainDate   = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
+)
+
+func addDays(date string, days int) string {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	return t.AddDate(0, 0, days).Format("2006-01-02")
+}
+
+// shiftDates moves every plain date ("2026-10-07") and every /dates/<date> in a link by days. Timestamps are not touched: shiftTimes moves those.
+func shiftDates(v any, days int) any {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			x[k] = shiftDates(e, days)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = shiftDates(e, days)
+		}
+	case string:
+		if plainDate.MatchString(x) {
+			return addDays(x, days)
+		}
+		if strings.Contains(x, "/dates/") {
+			return datesInPath.ReplaceAllStringFunc(x, func(m string) string { return "/dates/" + addDays(m[len("/dates/"):], days) })
+		}
+	}
+	return v
 }
 
 func key(path, rawQuery string) string { return canonicalParts(strings.TrimRight(path, "/"), rawQuery) }
@@ -77,12 +153,14 @@ func (s *tabAPI) Empty() string         { return `{"meetings":[]}` }
 func (s *tabAPI) Info() map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return map[string]any{"built": true, "source": s.source, "responses": s.count, "shift": s.shift.String(), "generate": s.generate, "statusChanges": s.status}
+	return map[string]any{"built": true, "source": s.source, "responses": s.count, "shift": s.shift.String(), "recordedDay": s.fromDate, "today": s.today(), "dayShifted": s.dayShifted(), "generate": s.generate, "statusChanges": s.status, "scratchings": s.scratch}
 }
 
 func (s *tabAPI) Reset() {
 	s.mu.Lock()
 	s.status = map[string]string{}
+	s.scratch = map[string]map[int]string{}
+	s.names = map[string]map[int]string{}
 	s.mu.Unlock()
 }
 
@@ -98,17 +176,40 @@ func (s *tabAPI) Apply(e Event) error {
 		s.status[meeting+"/"+race] = status
 		s.mu.Unlock()
 		return nil
+	case "scratch":
+		meeting, race := e.Params["meeting"], e.Params["race"]
+		runner, err := strconv.Atoi(e.Params["runner"])
+		status := e.Params["status"]
+		if status == "" {
+			status = "LateScratched"
+		}
+		if strings.Count(meeting, "/") != 1 || race == "" || err != nil || (status != "Scratched" && status != "LateScratched") {
+			return fmt.Errorf("scratch needs params meeting (R/RKE), race, runner and optionally status (Scratched or LateScratched, default LateScratched)")
+		}
+		k := meeting + "/" + race
+		name := s.runnerName(meeting, race, runner)
+		s.mu.Lock()
+		if s.scratch[k] == nil {
+			s.scratch[k], s.names[k] = map[int]string{}, map[int]string{}
+		}
+		s.scratch[k][runner], s.names[k][runner] = status, name
+		s.mu.Unlock()
+		return nil
 	}
 	return &unsupported{api: "tab", kind: e.Kind}
 }
 
 func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
-	body, ok := s.byKey[key(r.URL.EscapedPath(), r.URL.RawQuery)]
+	path := r.URL.EscapedPath()
+	if days := s.dayOffset(); days != 0 {
+		path = datesInPath.ReplaceAllStringFunc(path, func(m string) string { return "/dates/" + addDays(m[len("/dates/"):], -days) }) // ask the recording for the day it has
+	}
+	body, ok := s.byKey[key(path, r.URL.RawQuery)]
 	if !ok {
-		body, ok = s.byPath[strings.TrimRight(r.URL.EscapedPath(), "/")]
+		body, ok = s.byPath[strings.TrimRight(path, "/")]
 	}
 	if !ok && s.generate {
-		body, ok = s.made(r.URL.EscapedPath())
+		body, ok = s.made(path)
 	}
 	if !ok {
 		log.Printf("404 %s", r.URL.RequestURI())
@@ -117,7 +218,7 @@ func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
 		w.Write(errNotFound)
 		return
 	}
-	out, err := s.process(body, r.URL.Path)
+	out, err := s.process(body, path)
 	if err != nil {
 		log.Printf("500 %s: %v", r.URL.RequestURI(), err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -143,13 +244,19 @@ func (s *tabAPI) load(dataDir, fixturesDir string) {
 	}
 	for _, e := range entries {
 		path, query := splitURL(e.URL)
+		path = strings.TrimPrefix(path, "/tab") // a crawl made through the gateway has /tab/v1/... paths
 		s.add(path, query, e.Body)
 		if i := strings.Index(e.URL, "://"); i >= 0 {
 			rest := e.URL[i+3:]
+			tail := ""
 			if j := strings.IndexByte(rest, '/'); j >= 0 {
-				rest = rest[:j]
+				rest, tail = rest[:j], rest[j:]
 			}
-			s.origins[e.URL[:i+3]+rest] = true
+			origin := e.URL[:i+3] + rest
+			if strings.HasPrefix(tail, "/tab/v1/") {
+				origin += "/tab" // a crawl made through the gateway: its links read http://gateway/tab/v1/...
+			}
+			s.origins[origin] = true
 		}
 	}
 	s.count = len(entries)
@@ -212,15 +319,36 @@ func splitURL(raw string) (path, query string) {
 
 // latestMeetings is the meetings list for the latest date in the recording.
 func (s *tabAPI) latestMeetings() []byte {
-	var best []byte
-	bestPath := ""
-	for path, b := range s.byPath {
-		// Paths hold the date as yyyy-mm-dd, so the greatest path is the latest day.
-		if strings.HasSuffix(path, "/meetings") && path > bestPath {
-			best, bestPath = b, path
+	_, b := s.latestMeetingsPath()
+	return b
+}
+
+// latestMeetingsPath is the meetings list of the day the simulator presents: the day in the recording with the most race details under a venue
+// code (ties: the later day). A crawl also holds the days to come, which have meetings lists (mostly fixed-odds only, with no venue codes) and
+// few or no race details; the real race day in it is the one the simulator wants. With no day that has races, the latest day there is.
+func (s *tabAPI) latestMeetingsPath() (string, []byte) {
+	races := map[string]int{}
+	for path := range s.byPath {
+		if i := strings.Index(path, "/meetings/"); i > 0 && racePath.MatchString(path) {
+			races[path[:i]+"/meetings"]++
 		}
 	}
-	return best
+	best, bestAny := "", ""
+	for path := range s.byPath {
+		if !strings.HasSuffix(path, "/meetings") {
+			continue
+		}
+		if path > bestAny {
+			bestAny = path
+		}
+		if n := races[path]; n > 0 && (best == "" || n > races[best] || (n == races[best] && path > best)) {
+			best = path
+		}
+	}
+	if best == "" {
+		best = bestAny
+	}
+	return best, s.byPath[best]
 }
 
 // computeShift is how far to move every timestamp so the earliest race still
@@ -266,6 +394,12 @@ func (s *tabAPI) made(path string) ([]byte, bool) {
 	if m == nil || s.template == nil {
 		return nil, false
 	}
+	s.mu.Lock()
+	cached, ok := s.madeCache[path]
+	s.mu.Unlock()
+	if ok {
+		return cached, true
+	}
 	var d map[string]any
 	if json.Unmarshal(s.template, &d) != nil {
 		return nil, false
@@ -290,10 +424,24 @@ func (s *tabAPI) made(path string) ([]byte, bool) {
 		for _, x := range runners {
 			if r, ok := x.(map[string]any); ok {
 				r["runnerName"] = fmt.Sprintf("%s R%d #%v", strings.ToUpper(venue), n, r["runnerNumber"])
+				// A made-up race has no scratchings of its own: the template's belong to the real race it was copied from.
+				for _, field := range []string{"fixedOdds", "parimutuel"} {
+					if o, _ := r[field].(map[string]any); o != nil {
+						o["bettingStatus"] = "Open"
+					}
+				}
 			}
 		}
 	}
 	b, err := json.Marshal(d)
+	if err == nil {
+		s.mu.Lock()
+		if s.madeCache == nil {
+			s.madeCache = map[string][]byte{}
+		}
+		s.madeCache[path] = b // a made-up race is the same every time, and the day's card asks for hundreds
+		s.mu.Unlock()
+	}
 	return b, err == nil
 }
 
@@ -304,8 +452,13 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	for k, v := range s.status {
 		overrides[k] = v
 	}
+	scratches := make(map[string]map[int]string, len(s.scratch))
+	for k, v := range s.scratch {
+		scratches[k] = v
+	}
+	names := s.names
 	s.mu.Unlock()
-	if s.shift == 0 && len(overrides) == 0 {
+	if s.shift == 0 && len(overrides) == 0 && len(scratches) == 0 {
 		return s.rewriteLinks(body), nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -317,8 +470,14 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	if len(overrides) > 0 {
 		applyStatus(v, path, overrides)
 	}
+	if len(scratches) > 0 {
+		applyScratchings(v, path, scratches, names)
+	}
 	if s.shift != 0 {
 		v = shiftTimes(v, s.shift)
+	}
+	if days := s.dayOffset(); days != 0 {
+		v = shiftDates(v, days)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -392,3 +551,238 @@ func shiftTimes(v any, d time.Duration) any {
 	}
 	return v
 }
+
+// applyScratchings adds the scratchings the timeline made to a meetings list (each race's scratchings) or to a race detail (the runner's
+// bettingStatus), the two places the real API shows them.
+func applyScratchings(v any, path string, scratches map[string]map[int]string, names map[string]map[int]string) {
+	top, _ := v.(map[string]any)
+	if top == nil {
+		return
+	}
+	if ms, ok := top["meetings"].([]any); ok {
+		for _, x := range ms {
+			mt, _ := x.(map[string]any)
+			if mt == nil {
+				continue
+			}
+			prefix := fmt.Sprintf("%v/%v/", mt["raceType"], mt["venueMnemonic"])
+			races, _ := mt["races"].([]any)
+			for _, y := range races {
+				r, _ := y.(map[string]any)
+				if r == nil {
+					continue
+				}
+				added, ok := scratches[prefix+fmt.Sprint(r["raceNumber"])]
+				if !ok {
+					continue
+				}
+				list, _ := r["scratchings"].([]any)
+				have := map[string]bool{}
+				for _, e := range list {
+					if m, _ := e.(map[string]any); m != nil {
+						have[fmt.Sprint(m["runnerNumber"])] = true
+					}
+				}
+				for _, n := range sortedKeys(added) {
+					if !have[strconv.Itoa(n)] {
+						list = append(list, map[string]any{"runnerNumber": n, "runnerName": scratchName(names[prefix+fmt.Sprint(r["raceNumber"])], n), "bettingStatus": added[n]})
+					}
+				}
+				r["scratchings"] = list
+			}
+		}
+		return
+	}
+	m := racePath.FindStringSubmatch(path)
+	if m == nil {
+		return
+	}
+	added, ok := scratches[m[1]+"/"+m[2]+"/"+m[3]]
+	if !ok {
+		return
+	}
+	runners, _ := top["runners"].([]any)
+	for _, x := range runners {
+		r, _ := x.(map[string]any)
+		if r == nil {
+			continue
+		}
+		n, err := strconv.Atoi(fmt.Sprint(r["runnerNumber"]))
+		if err != nil || added[n] == "" {
+			continue
+		}
+		for _, field := range []string{"fixedOdds", "parimutuel"} {
+			if o, _ := r[field].(map[string]any); o != nil {
+				o["bettingStatus"] = added[n]
+			}
+		}
+	}
+}
+
+func sortedKeys(m map[int]string) []int {
+	out := make([]int, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// card is the day's racing as the other fakes see it: the latest meetings list, each race's runners and who is scratched, with the
+// scratchings the timeline has made. The tips feed is made from it, so a scratching in TAB shows in the tips.
+type cardRace struct {
+	Number    int
+	Runners   []int
+	Scratched map[int]bool
+}
+type cardMeeting struct {
+	Type, Venue, Name, Location string
+	Races                       []cardRace
+}
+type card struct {
+	Date     string
+	Meetings []cardMeeting
+}
+
+var datesPath = regexp.MustCompile(`/dates/(\d{4}-\d\d-\d\d)/meetings$`)
+
+func (s *tabAPI) card() card {
+	path, body := s.latestMeetingsPath()
+	var out card
+	if body == nil {
+		return out
+	}
+	if m := datesPath.FindStringSubmatch(path); m != nil {
+		out.Date = m[1]
+		if s.dayShifted() {
+			out.Date = s.today()
+		}
+	}
+	var list struct {
+		Meetings []struct {
+			Name     string `json:"meetingName"`
+			Location string `json:"location"`
+			Type     string `json:"raceType"`
+			Venue    string `json:"venueMnemonic"`
+			Races    []struct {
+				Number      int `json:"raceNumber"`
+				Scratchings []struct {
+					Runner int `json:"runnerNumber"`
+				} `json:"scratchings"`
+			} `json:"races"`
+		} `json:"meetings"`
+	}
+	if json.Unmarshal(body, &list) != nil {
+		return out
+	}
+	s.mu.Lock()
+	scratches := make(map[string]map[int]string, len(s.scratch))
+	for k, v := range s.scratch {
+		scratches[k] = v
+	}
+	s.mu.Unlock()
+	for _, m := range list.Meetings {
+		if m.Venue == "" || m.Type == "" {
+			continue // a meeting with no venue code (overseas fixed odds) has no tips
+		}
+		cm := cardMeeting{Type: m.Type, Venue: m.Venue, Name: m.Name, Location: m.Location}
+		for _, r := range m.Races {
+			cr := cardRace{Number: r.Number, Scratched: map[int]bool{}}
+			for _, sc := range r.Scratchings {
+				cr.Scratched[sc.Runner] = true
+			}
+			for n := range scratches[m.Type+"/"+m.Venue+"/"+strconv.Itoa(r.Number)] {
+				cr.Scratched[n] = true
+			}
+			detailPath := strings.TrimSuffix(path, "/meetings") + "/meetings/" + m.Type + "/" + m.Venue + "/races/" + strconv.Itoa(r.Number)
+			nums, flagged := s.detailRunners(detailPath)
+			cr.Runners = nums
+			for _, n := range flagged {
+				cr.Scratched[n] = true
+			}
+			cm.Races = append(cm.Races, cr)
+		}
+		out.Meetings = append(out.Meetings, cm)
+	}
+	return out
+}
+
+func scratchName(names map[int]string, n int) string {
+	if names[n] != "" {
+		return names[n]
+	}
+	return fmt.Sprintf("SIM RUNNER %d", n)
+}
+
+// runnerName is the runner's name in the race's detail, when the recording (or a made-up race) has it.
+func (s *tabAPI) runnerName(meeting, race string, runner int) string {
+	path, _ := s.latestMeetingsPath()
+	if path == "" {
+		return ""
+	}
+	detailPath := strings.TrimSuffix(path, "/meetings") + "/meetings/" + meeting + "/races/" + race
+	detail, ok := s.byPath[detailPath]
+	if !ok && s.generate {
+		detail, ok = s.made(detailPath)
+	}
+	if !ok {
+		return ""
+	}
+	var d struct {
+		Runners []struct {
+			Number int    `json:"runnerNumber"`
+			Name   string `json:"runnerName"`
+		} `json:"runners"`
+	}
+	if json.Unmarshal(detail, &d) != nil {
+		return ""
+	}
+	for _, r := range d.Runners {
+		if r.Number == runner {
+			return r.Name
+		}
+	}
+	return ""
+}
+
+// detailRunners is a race detail's runner numbers and those it flags as scratched. The answer is kept: the recording does not change, and the
+// day's card asks for hundreds of races.
+func (s *tabAPI) detailRunners(detailPath string) (nums, flagged []int) {
+	s.mu.Lock()
+	c, ok := s.detailCache[detailPath]
+	s.mu.Unlock()
+	if ok {
+		return c.nums, c.flagged
+	}
+	detail, ok := s.byPath[detailPath]
+	if !ok && s.generate {
+		detail, ok = s.made(detailPath)
+	}
+	if ok {
+		var d struct {
+			Runners []struct {
+				Number int `json:"runnerNumber"`
+				Fixed  struct {
+					Status string `json:"bettingStatus"`
+				} `json:"fixedOdds"`
+			} `json:"runners"`
+		}
+		if json.Unmarshal(detail, &d) == nil {
+			for _, ru := range d.Runners {
+				nums = append(nums, ru.Number)
+				if strings.Contains(ru.Fixed.Status, "Scratched") {
+					flagged = append(flagged, ru.Number)
+				}
+			}
+		}
+	}
+	s.mu.Lock()
+	if s.detailCache == nil {
+		s.detailCache = map[string]detailRunnersCache{}
+	}
+	s.detailCache[detailPath] = detailRunnersCache{nums, flagged}
+	s.mu.Unlock()
+	return nums, flagged
+}
+
+type detailRunnersCache struct{ nums, flagged []int }
