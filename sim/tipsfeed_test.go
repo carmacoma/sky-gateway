@@ -147,7 +147,7 @@ func TestTipsFeedLimitsTheMeetings(t *testing.T) {
 
 func TestHarnessIsTInTheFeedAndMadeUpRacesHaveNoScratchings(t *testing.T) {
 	w := NewWorld()
-	tab := newTab(w.Now, "http://sim", t.TempDir(), t.TempDir(), true, false)
+	tab := newTab(w.Now, "http://sim", t.TempDir(), t.TempDir(), true, false, false)
 	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW",
 		[]byte(`{"meetings":[{"meetingName":"MENANGLE","location":"NSW","raceType":"H","venueMnemonic":"MEN","races":[{"raceNumber":1}]}]}`))
 	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/RAN/races/1", "jurisdiction=NSW",

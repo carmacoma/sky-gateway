@@ -30,7 +30,7 @@ func TestACrawlFileIsARecording(t *testing.T) {
 	if err != nil || len(entries) != 3 {
 		t.Fatalf("%d entries, %v (the 404 is left out)", len(entries), err)
 	}
-	tab := newTab(NewWorld().Now, "http://sim:8095", file, t.TempDir(), false, false)
+	tab := newTab(NewWorld().Now, "http://sim:8095", file, t.TempDir(), false, false, false)
 	if tab.count != 3 {
 		t.Errorf("count %d", tab.count)
 	}

@@ -13,7 +13,7 @@ import (
 func testSim(t *testing.T) (*World, *tabAPI, http.Handler) {
 	t.Helper()
 	w := NewWorld()
-	tab := newTab(w.Now, "http://sim:8095", t.TempDir(), t.TempDir(), false, false)
+	tab := newTab(w.Now, "http://sim:8095", t.TempDir(), t.TempDir(), false, false, false)
 	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW",
 		[]byte(`{"meetings":[{"meetingName":"ROYAL RANDWICK","location":"NSW","raceType":"R","venueMnemonic":"RAN","races":[{"raceNumber":1,"raceStatus":"Normal","scratchings":[{"runnerNumber":6,"bettingStatus":"Scratched"}]},{"raceNumber":2,"raceStatus":"Normal"}]},
 		{"meetingName":"AINTREE","location":"UK","raceType":"R","venueMnemonic":"AIN","races":[{"raceNumber":1,"raceStatus":"Normal"}]}]}`))
@@ -176,7 +176,7 @@ func TestEventsAreChecked(t *testing.T) {
 
 func TestTheRecordedDayIsPresentedAsToday(t *testing.T) {
 	fixed := time.Date(2026, 10, 24, 11, 0, 0, 0, sydney) // a Saturday; the recording is from the 7th
-	tab := newTab(func() time.Time { return fixed }, "http://sim:8095", t.TempDir(), t.TempDir(), false, false)
+	tab := newTab(func() time.Time { return fixed }, "http://sim:8095", t.TempDir(), t.TempDir(), false, false, false)
 	tab.add("/v1/tab-info-service/racing/dates/2026-10-07/meetings", "jurisdiction=NSW",
 		[]byte(`{"meetings":[{"meetingName":"RANDWICK","location":"NSW","raceType":"R","venueMnemonic":"RAN","meetingDate":"2026-10-07","races":[{"raceNumber":1,"raceStartTime":"2026-10-07T03:20:00.000Z","raceStatus":"Normal"}]}]}`))
 	tab.fromDate, tab.shift = "2026-10-07", 17*24*time.Hour
@@ -198,5 +198,72 @@ func TestTheRecordedDayIsPresentedAsToday(t *testing.T) {
 	}
 	if d := tab.card().Date; d != "2026-10-24" {
 		t.Errorf("the card's day: %s", d)
+	}
+}
+
+func TestReplayPlaysAFinishedDayOutByTheClock(t *testing.T) {
+	now := time.Date(2026, 10, 24, 11, 0, 0, 0, time.UTC)
+	clock := now
+	tab := newTab(func() time.Time { return clock }, "http://sim", t.TempDir(), t.TempDir(), false, true, true)
+	// a finished day: three races at 10:00, 11:30 and 12:00 UTC, all Paying with a result, one abandoned
+	list := `{"meetings":[{"meetingName":"X","location":"NSW","raceType":"R","venueMnemonic":"XXX","races":[
+		{"raceNumber":1,"raceStatus":"Paying","raceStartTime":"2026-10-24T10:00:00Z","results":[[1]]},
+		{"raceNumber":2,"raceStatus":"Paying","raceStartTime":"2026-10-24T11:30:00Z","results":[[2]]},
+		{"raceNumber":3,"raceStatus":"Abandoned","raceStartTime":"2026-10-24T12:00:00Z","results":[]}]}]}`
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW", []byte(list))
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/XXX/races/2", "jurisdiction=NSW", []byte(`{"raceNumber":2,"raceStatus":"Paying","raceStartTime":"2026-10-24T11:30:00Z","results":[[2]],"runners":[]}`))
+	tab.fromDate = "2026-10-24"
+	tab.shift = tab.computeShift() // the first race, at 10:00, is past: the day moves to start five minutes from now
+	if want := 65 * time.Minute; tab.shift != want {
+		t.Fatalf("shift %s, want %s", tab.shift, want)
+	}
+	h := newRouter(NewWorld(), tab, newTipsFeed(tab, 0))
+	status := func(race int) (string, string) {
+		rec := do(h, "GET", meetingsURL, "")
+		var v struct {
+			Meetings []struct {
+				Races []struct {
+					N       int             `json:"raceNumber"`
+					Status  string          `json:"raceStatus"`
+					Results json.RawMessage `json:"results"`
+				} `json:"races"`
+			} `json:"meetings"`
+		}
+		if json.Unmarshal(rec.Body.Bytes(), &v) != nil || len(v.Meetings) == 0 {
+			t.Fatalf("meetings: %d %s", rec.Code, rec.Body)
+		}
+		for _, r := range v.Meetings[0].Races {
+			if r.N == race {
+				return r.Status, string(r.Results)
+			}
+		}
+		return "", ""
+	}
+	// now = 11:00. Race 1 starts at 11:05 (shifted), race 2 at 12:35, race 3 at 13:05
+	if st, res := status(1); st != "Normal" || res != "[]" {
+		t.Errorf("before the start: %s %s", st, res)
+	}
+	clock = now.Add(6 * time.Minute) // 11:06: race 1 started a minute ago
+	if st, res := status(1); st != "Closed" || res != "[]" {
+		t.Errorf("just started: %s %s", st, res)
+	}
+	clock = now.Add(10 * time.Minute)
+	if st, res := status(1); st != "Paying" || res != "[[1]]" {
+		t.Errorf("after: %s %s", st, res)
+	}
+	if st, _ := status(2); st != "Normal" {
+		t.Errorf("race 2 is hours away: %s", st)
+	}
+	if st, _ := status(3); st != "Abandoned" {
+		t.Errorf("an abandoned race stays so: %s", st)
+	}
+	// the race detail follows the same clock, and an event still wins
+	detail := "/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/XXX/races/2?jurisdiction=NSW"
+	if got := do(h, "GET", detail, "").Body.String(); !strings.Contains(got, `"raceStatus":"Normal"`) || !strings.Contains(got, `"results":[]`) {
+		t.Errorf("detail: %s", got)
+	}
+	do(h, "POST", "/__sim/event", `{"api":"tab","kind":"race-status","params":{"meeting":"R/XXX","race":"2","status":"Interim"}}`)
+	if got := do(h, "GET", detail, "").Body.String(); !strings.Contains(got, `"raceStatus":"Interim"`) {
+		t.Errorf("an event should win over the replay: %s", got)
 	}
 }
