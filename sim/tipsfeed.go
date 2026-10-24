@@ -94,6 +94,38 @@ func (f *tipsFeedAPI) serve(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, []tipMessage{{Action: "Insert", Type: "Tips", Body: body}})
 }
 
+// tipPick is one tipster's pick for a place in a race.
+type tipPick struct {
+	Tipster tipsterDef
+	Place   int
+	Runner  int
+	Special bool
+}
+
+// picks are the day's tips for one race: each tipster's four (or fewer) places drawn from the tipster, day, venue and race, so the same racing
+// gives the same tips every time. A scratched pick is left out and its place stays empty, as in the real feed.
+func picks(date string, m cardMeeting, race cardRace) []tipPick {
+	var out []tipPick
+	for _, t := range simTipsters {
+		h := fnv.New64a()
+		h.Write([]byte(t.Name + "|" + date + "|" + m.Venue + "|" + string(rune('0'+race.Number%10)) + string(rune('0'+race.Number/10))))
+		rng := rand.New(rand.NewSource(int64(h.Sum64())))
+		n := len(race.Runners)
+		if n > 4 {
+			n = 4
+		}
+		for place, idx := range rng.Perm(len(race.Runners))[:n] {
+			runner := race.Runners[idx]
+			special := rng.Intn(12) == 0
+			if race.Scratched[runner] {
+				continue
+			}
+			out = append(out, tipPick{Tipster: t, Place: place + 1, Runner: runner, Special: special})
+		}
+	}
+	return out
+}
+
 // rows makes the day's tip rows, one list per tipster and race.
 func (f *tipsFeedAPI) rows(c card) [][]tipRow {
 	var out [][]tipRow
@@ -115,31 +147,21 @@ func (f *tipsFeedAPI) rows(c card) [][]tipRow {
 			sky = m.Venue
 		}
 		for _, race := range m.Races {
-			for _, t := range simTipsters {
-				var rows []tipRow
-				h := fnv.New64a()
-				h.Write([]byte(t.Name + "|" + c.Date + "|" + m.Venue + "|" + string(rune('0'+race.Number%10)) + string(rune('0'+race.Number/10))))
-				rng := rand.New(rand.NewSource(int64(h.Sum64())))
-				n := len(race.Runners)
-				if n > 4 {
-					n = 4
+			byTipster := map[string][]tipRow{}
+			var order []string
+			for _, p := range picks(c.Date, m, race) {
+				row := tipRow{TrackName: titleCase(m.Name), RacingType: racing, SkyTrackCode: sky, BravoCode: m.Venue, Date: c.Date + "T00:00:00.000Z", RaceNumber: race.Number, Place: p.Place, RunnerNumber: p.Runner, Tipster: p.Tipster.Name, TipsType: p.Tipster.Kind}
+				if _, seen := byTipster[p.Tipster.Name]; !seen {
+					order = append(order, p.Tipster.Name)
 				}
-				for place, idx := range rng.Perm(len(race.Runners))[:n] {
-					runner := race.Runners[idx]
-					special := rng.Intn(12) == 0
-					if race.Scratched[runner] {
-						continue // the feed drops a scratched pick and leaves the gap
-					}
-					row := tipRow{TrackName: titleCase(m.Name), RacingType: racing, SkyTrackCode: sky, BravoCode: m.Venue, Date: c.Date + "T00:00:00.000Z", RaceNumber: race.Number, Place: place + 1, RunnerNumber: runner, Tipster: t.Name, TipsType: t.Kind}
-					rows = append(rows, row)
-					if special {
-						row.Special = 1
-						rows = append(rows, row)
-					}
+				byTipster[p.Tipster.Name] = append(byTipster[p.Tipster.Name], row)
+				if p.Special {
+					row.Special = 1
+					byTipster[p.Tipster.Name] = append(byTipster[p.Tipster.Name], row)
 				}
-				if len(rows) > 0 {
-					out = append(out, rows)
-				}
+			}
+			for _, name := range order {
+				out = append(out, byTipster[name])
 			}
 		}
 	}

@@ -31,7 +31,7 @@ func newRouter(w *World, tab *tabAPI, tips *tipsFeedAPI) *router {
 	apis := []API{
 		tab,
 		tips,
-		&stub{name: "digiapi", paths: []string{"/meetings", "/races", "/racetips", "/racedetails", "/racerunners", "/raceresults", "/exoticresults", "/racepools", "/rundown", "/races-schedule-by-channel", "/tab-odd-runners-market-order"}, empty: `{}`},
+		newDigiAPI(tab),
 	}
 	w.apis = apis
 	return &router{world: w, apis: apis}
@@ -53,6 +53,6 @@ func main() {
 	rt := newRouter(w, tab, tips)
 	go tab.card() // warm what the day's card needs (it parses a few hundred races), so the first request is not slow
 	go w.Run()
-	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), digiapi not built yet; control under /__sim/", listen, tab.source, tab.count, tab.shift)
+	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), control under /__sim/", listen, tab.source, tab.count, tab.shift)
 	log.Fatal(http.ListenAndServe(listen, rt))
 }
