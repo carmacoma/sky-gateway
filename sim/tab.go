@@ -629,7 +629,9 @@ func applyScratchings(v any, path string, scratches map[string]map[int]string, n
 		}
 		for _, field := range []string{"fixedOdds", "parimutuel"} {
 			if o, _ := r[field].(map[string]any); o != nil {
-				o["bettingStatus"] = added[n]
+				// In the real race detail a scratched runner's fixed-odds status is LateScratched whether or not the meeting list calls the scratching late: it is the
+				// market's status (scratched after it opened), not the official classification, which only the meetings list carries (2026-10-25 crawl: 365 of 373 scratchings).
+				o["bettingStatus"] = "LateScratched"
 			}
 		}
 	}
