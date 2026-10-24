@@ -171,3 +171,16 @@ func TestHarnessIsTInTheFeedAndMadeUpRacesHaveNoScratchings(t *testing.T) {
 		t.Fatalf("the template's scratching leaked into a made-up race: runners tipped %v", seen)
 	}
 }
+
+func TestTheRaceDetailFlagsAScratchingLateWhateverTheListSays(t *testing.T) {
+	_, _, h := testSim(t)
+	do(h, "POST", "/__sim/event", `{"api":"tab","kind":"scratch","params":{"meeting":"R/RAN","race":"2","runner":"3","status":"Scratched"}}`)
+	list := do(h, "GET", meetingsURL, "").Body.String()
+	if !strings.Contains(list, `"runnerNumber":3`) || !strings.Contains(list, `"bettingStatus":"Scratched"`) {
+		t.Errorf("the meetings list should call it Scratched: %s", list)
+	}
+	detail := do(h, "GET", "/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/RAN/races/2?jurisdiction=NSW", "").Body.String()
+	if !strings.Contains(detail, `"bettingStatus":"LateScratched"`) {
+		t.Errorf("the race detail's market status is LateScratched, as in the real API: %s", detail)
+	}
+}
