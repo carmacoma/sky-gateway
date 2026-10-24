@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +26,8 @@ import (
 // recording gets a made-up field built from a real one (marked _fake) unless SIM_GENERATE=false. With no recording at all it serves the
 // checked-in fixtures.
 //
-// Events: kind race-status, params meeting (R/RKE), race (2) and status (Closed).
+// Events: race-status (params meeting R/RKE, race 2, status Closed) and scratch (params meeting, race, runner, and status Scratched or
+// LateScratched, the default): the runner appears in the meetings list's scratchings and is flagged in the race detail.
 
 const (
 	realHost = "https://api.beta.tab.com.au"
@@ -54,12 +56,13 @@ type tabAPI struct {
 	count   int
 
 	mu       sync.Mutex
-	status   map[string]string // "R/RKE/2" -> status
-	template []byte            // a real race detail to build made-up ones from
+	status   map[string]string         // "R/RKE/2" -> status
+	scratch  map[string]map[int]string // "R/RKE/2" -> runner number -> Scratched or LateScratched
+	template []byte                    // a real race detail to build made-up ones from
 }
 
 func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift bool) *tabAPI {
-	s := &tabAPI{now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}}
+	s := &tabAPI{now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}, scratch: map[string]map[int]string{}}
 	s.load(dataDir, fixturesDir)
 	if shift {
 		s.shift = s.computeShift()
@@ -77,12 +80,13 @@ func (s *tabAPI) Empty() string         { return `{"meetings":[]}` }
 func (s *tabAPI) Info() map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return map[string]any{"built": true, "source": s.source, "responses": s.count, "shift": s.shift.String(), "generate": s.generate, "statusChanges": s.status}
+	return map[string]any{"built": true, "source": s.source, "responses": s.count, "shift": s.shift.String(), "generate": s.generate, "statusChanges": s.status, "scratchings": s.scratch}
 }
 
 func (s *tabAPI) Reset() {
 	s.mu.Lock()
 	s.status = map[string]string{}
+	s.scratch = map[string]map[int]string{}
 	s.mu.Unlock()
 }
 
@@ -96,6 +100,24 @@ func (s *tabAPI) Apply(e Event) error {
 		}
 		s.mu.Lock()
 		s.status[meeting+"/"+race] = status
+		s.mu.Unlock()
+		return nil
+	case "scratch":
+		meeting, race := e.Params["meeting"], e.Params["race"]
+		runner, err := strconv.Atoi(e.Params["runner"])
+		status := e.Params["status"]
+		if status == "" {
+			status = "LateScratched"
+		}
+		if strings.Count(meeting, "/") != 1 || race == "" || err != nil || (status != "Scratched" && status != "LateScratched") {
+			return fmt.Errorf("scratch needs params meeting (R/RKE), race, runner and optionally status (Scratched or LateScratched, default LateScratched)")
+		}
+		k := meeting + "/" + race
+		s.mu.Lock()
+		if s.scratch[k] == nil {
+			s.scratch[k] = map[int]string{}
+		}
+		s.scratch[k][runner] = status
 		s.mu.Unlock()
 		return nil
 	}
@@ -212,6 +234,11 @@ func splitURL(raw string) (path, query string) {
 
 // latestMeetings is the meetings list for the latest date in the recording.
 func (s *tabAPI) latestMeetings() []byte {
+	_, b := s.latestMeetingsPath()
+	return b
+}
+
+func (s *tabAPI) latestMeetingsPath() (string, []byte) {
 	var best []byte
 	bestPath := ""
 	for path, b := range s.byPath {
@@ -220,7 +247,7 @@ func (s *tabAPI) latestMeetings() []byte {
 			best, bestPath = b, path
 		}
 	}
-	return best
+	return bestPath, best
 }
 
 // computeShift is how far to move every timestamp so the earliest race still
@@ -290,6 +317,12 @@ func (s *tabAPI) made(path string) ([]byte, bool) {
 		for _, x := range runners {
 			if r, ok := x.(map[string]any); ok {
 				r["runnerName"] = fmt.Sprintf("%s R%d #%v", strings.ToUpper(venue), n, r["runnerNumber"])
+				// A made-up race has no scratchings of its own: the template's belong to the real race it was copied from.
+				for _, field := range []string{"fixedOdds", "parimutuel"} {
+					if o, _ := r[field].(map[string]any); o != nil {
+						o["bettingStatus"] = "Open"
+					}
+				}
 			}
 		}
 	}
@@ -304,8 +337,12 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	for k, v := range s.status {
 		overrides[k] = v
 	}
+	scratches := make(map[string]map[int]string, len(s.scratch))
+	for k, v := range s.scratch {
+		scratches[k] = v
+	}
 	s.mu.Unlock()
-	if s.shift == 0 && len(overrides) == 0 {
+	if s.shift == 0 && len(overrides) == 0 && len(scratches) == 0 {
 		return s.rewriteLinks(body), nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -316,6 +353,9 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	}
 	if len(overrides) > 0 {
 		applyStatus(v, path, overrides)
+	}
+	if len(scratches) > 0 {
+		applyScratchings(v, path, scratches)
 	}
 	if s.shift != 0 {
 		v = shiftTimes(v, s.shift)
@@ -391,4 +431,173 @@ func shiftTimes(v any, d time.Duration) any {
 		}
 	}
 	return v
+}
+
+// applyScratchings adds the scratchings the timeline made to a meetings list (each race's scratchings) or to a race detail (the runner's
+// bettingStatus), the two places the real API shows them.
+func applyScratchings(v any, path string, scratches map[string]map[int]string) {
+	top, _ := v.(map[string]any)
+	if top == nil {
+		return
+	}
+	if ms, ok := top["meetings"].([]any); ok {
+		for _, x := range ms {
+			mt, _ := x.(map[string]any)
+			if mt == nil {
+				continue
+			}
+			prefix := fmt.Sprintf("%v/%v/", mt["raceType"], mt["venueMnemonic"])
+			races, _ := mt["races"].([]any)
+			for _, y := range races {
+				r, _ := y.(map[string]any)
+				if r == nil {
+					continue
+				}
+				added, ok := scratches[prefix+fmt.Sprint(r["raceNumber"])]
+				if !ok {
+					continue
+				}
+				list, _ := r["scratchings"].([]any)
+				have := map[string]bool{}
+				for _, e := range list {
+					if m, _ := e.(map[string]any); m != nil {
+						have[fmt.Sprint(m["runnerNumber"])] = true
+					}
+				}
+				for _, n := range sortedKeys(added) {
+					if !have[strconv.Itoa(n)] {
+						list = append(list, map[string]any{"runnerNumber": n, "runnerName": fmt.Sprintf("SIM RUNNER %d", n), "bettingStatus": added[n]})
+					}
+				}
+				r["scratchings"] = list
+			}
+		}
+		return
+	}
+	m := racePath.FindStringSubmatch(path)
+	if m == nil {
+		return
+	}
+	added, ok := scratches[m[1]+"/"+m[2]+"/"+m[3]]
+	if !ok {
+		return
+	}
+	runners, _ := top["runners"].([]any)
+	for _, x := range runners {
+		r, _ := x.(map[string]any)
+		if r == nil {
+			continue
+		}
+		n, err := strconv.Atoi(fmt.Sprint(r["runnerNumber"]))
+		if err != nil || added[n] == "" {
+			continue
+		}
+		for _, field := range []string{"fixedOdds", "parimutuel"} {
+			if o, _ := r[field].(map[string]any); o != nil {
+				o["bettingStatus"] = added[n]
+			}
+		}
+	}
+}
+
+func sortedKeys(m map[int]string) []int {
+	out := make([]int, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// card is the day's racing as the other fakes see it: the latest meetings list, each race's runners and who is scratched, with the
+// scratchings the timeline has made. The tips feed is made from it, so a scratching in TAB shows in the tips.
+type cardRace struct {
+	Number    int
+	Runners   []int
+	Scratched map[int]bool
+}
+type cardMeeting struct {
+	Type, Venue, Name, Location string
+	Races                       []cardRace
+}
+type card struct {
+	Date     string
+	Meetings []cardMeeting
+}
+
+var datesPath = regexp.MustCompile(`/dates/(\d{4}-\d\d-\d\d)/meetings$`)
+
+func (s *tabAPI) card() card {
+	path, body := s.latestMeetingsPath()
+	var out card
+	if body == nil {
+		return out
+	}
+	if m := datesPath.FindStringSubmatch(path); m != nil {
+		out.Date = m[1]
+	}
+	var list struct {
+		Meetings []struct {
+			Name     string `json:"meetingName"`
+			Location string `json:"location"`
+			Type     string `json:"raceType"`
+			Venue    string `json:"venueMnemonic"`
+			Races    []struct {
+				Number      int `json:"raceNumber"`
+				Scratchings []struct {
+					Runner int `json:"runnerNumber"`
+				} `json:"scratchings"`
+			} `json:"races"`
+		} `json:"meetings"`
+	}
+	if json.Unmarshal(body, &list) != nil {
+		return out
+	}
+	s.mu.Lock()
+	scratches := make(map[string]map[int]string, len(s.scratch))
+	for k, v := range s.scratch {
+		scratches[k] = v
+	}
+	s.mu.Unlock()
+	for _, m := range list.Meetings {
+		if m.Venue == "" || m.Type == "" {
+			continue // a meeting with no venue code (overseas fixed odds) has no tips
+		}
+		cm := cardMeeting{Type: m.Type, Venue: m.Venue, Name: m.Name, Location: m.Location}
+		for _, r := range m.Races {
+			cr := cardRace{Number: r.Number, Scratched: map[int]bool{}}
+			for _, sc := range r.Scratchings {
+				cr.Scratched[sc.Runner] = true
+			}
+			for n := range scratches[m.Type+"/"+m.Venue+"/"+strconv.Itoa(r.Number)] {
+				cr.Scratched[n] = true
+			}
+			detailPath := strings.TrimSuffix(path, "/meetings") + "/meetings/" + m.Type + "/" + m.Venue + "/races/" + strconv.Itoa(r.Number)
+			detail, ok := s.byPath[detailPath]
+			if !ok && s.generate {
+				detail, ok = s.made(detailPath)
+			}
+			if ok {
+				var d struct {
+					Runners []struct {
+						Number int `json:"runnerNumber"`
+						Fixed  struct {
+							Status string `json:"bettingStatus"`
+						} `json:"fixedOdds"`
+					} `json:"runners"`
+				}
+				if json.Unmarshal(detail, &d) == nil {
+					for _, ru := range d.Runners {
+						cr.Runners = append(cr.Runners, ru.Number)
+						if strings.Contains(ru.Fixed.Status, "Scratched") {
+							cr.Scratched[ru.Number] = true
+						}
+					}
+				}
+			}
+			cm.Races = append(cm.Races, cr)
+		}
+		out.Meetings = append(out.Meetings, cm)
+	}
+	return out
 }

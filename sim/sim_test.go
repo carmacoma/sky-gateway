@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,8 +15,16 @@ func testSim(t *testing.T) (*World, *tabAPI, http.Handler) {
 	w := NewWorld()
 	tab := newTab(w.Now, "http://sim:8095", t.TempDir(), t.TempDir(), false, false)
 	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW",
-		[]byte(`{"meetings":[{"raceType":"R","venueMnemonic":"RAN","races":[{"raceNumber":1,"raceStatus":"Normal"},{"raceNumber":2,"raceStatus":"Normal"}]}]}`))
-	return w, tab, newRouter(w, tab)
+		[]byte(`{"meetings":[{"meetingName":"ROYAL RANDWICK","location":"NSW","raceType":"R","venueMnemonic":"RAN","races":[{"raceNumber":1,"raceStatus":"Normal","scratchings":[{"runnerNumber":6,"bettingStatus":"Scratched"}]},{"raceNumber":2,"raceStatus":"Normal"}]},
+		{"meetingName":"AINTREE","location":"UK","raceType":"R","venueMnemonic":"AIN","races":[{"raceNumber":1,"raceStatus":"Normal"}]}]}`))
+	for _, n := range []string{"1", "2"} {
+		var runners []string
+		for i := 1; i <= 8; i++ {
+			runners = append(runners, fmt.Sprintf(`{"runnerNumber":%d,"runnerName":"RUNNER %d","fixedOdds":{"bettingStatus":"Open"}}`, i, i))
+		}
+		tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/RAN/races/"+n, "jurisdiction=NSW", []byte(`{"raceNumber":`+n+`,"raceStatus":"Normal","runners":[`+strings.Join(runners, ",")+`]}`))
+	}
+	return w, tab, newRouter(w, tab, newTipsFeed(tab, 0))
 }
 
 func do(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
@@ -51,7 +60,7 @@ func TestEachAPIIsServedAtItsRealPaths(t *testing.T) {
 	if got := raceStatuses(t, h); got[0] != "Normal" {
 		t.Fatalf("tab meetings: %v", got)
 	}
-	for _, p := range []string{"/ott-tips?server=c&legacy=0&asjson=true", "/racetips?date=2026-10-24"} {
+	for _, p := range []string{"/racetips?date=2026-10-24", "/meetings?date=2026-10-24"} {
 		if rec := do(h, "GET", p, ""); rec.Code != http.StatusNotImplemented {
 			t.Errorf("%s: %d, want 501 for a fake not built yet", p, rec.Code)
 		}
@@ -73,7 +82,7 @@ func TestFailureSwitchesAreOnePerAPIAndEndByThemselves(t *testing.T) {
 		t.Errorf("tab affected by the tips feed's switch")
 	}
 	w.SetClock(time.Minute, time.Time{}) // past the 30 seconds
-	if rec := do(h, "GET", "/ott-tips", ""); rec.Code != http.StatusNotImplemented {
+	if rec := do(h, "GET", "/ott-tips", ""); rec.Code != 200 {
 		t.Errorf("after the switch ended: %d", rec.Code)
 	}
 
@@ -141,7 +150,7 @@ func TestEventsAreChecked(t *testing.T) {
 	for name, c := range map[string]struct{ path, body string }{
 		"unknown api":          {"/__sim/event", `{"api":"nobody","kind":"x"}`},
 		"kind the api lacks":   {"/__sim/event", `{"api":"tab","kind":"scratch"}`},
-		"fake not built":       {"/__sim/event", `{"api":"tipsfeed","kind":"x"}`},
+		"fake not built":       {"/__sim/event", `{"api":"digiapi","kind":"x"}`},
 		"missing params":       {"/__sim/event", `{"api":"tab","kind":"race-status","params":{"race":"1"}}`},
 		"bad time in timeline": {"/__sim/timeline", `[{"at":"soon","api":"tab","kind":"race-status"}]`},
 		"not a list":           {"/__sim/timeline", `{"at":"+1s"}`},
@@ -160,7 +169,7 @@ func TestEventsAreChecked(t *testing.T) {
 	var info struct {
 		APIs map[string]map[string]any `json:"apis"`
 	}
-	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &info) != nil || info.APIs["tab"]["built"] != true || info.APIs["digiapi"]["built"] != false {
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &info) != nil || info.APIs["tab"]["built"] != true || info.APIs["digiapi"]["built"] != false || info.APIs["tipsfeed"]["built"] != true {
 		t.Errorf("info: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -2,19 +2,21 @@
 // Data-DigiAPI. Each is served at its real paths, so a caller changes only the base address:
 //
 //	TAB racing          /v1/tab-info-service/racing/dates/...    the gateway's TAB_API_ROOT
-//	Sky tips feed       /ott-tips                                the gateway's TIPS_FEED_URL            (not built yet)
+//	Sky tips feed       /ott-tips                                the gateway's TIPS_FEED_URL            (made from TAB's day)
 //	Sky Data-DigiAPI    /meetings /races /racetips ...           whatever reads the DigiAPI             (not built yet)
 //
 // The fakes share one world (world.go): a clock, failure switches and a scripted timeline, controlled under /__sim/ (control.go).
 //
 // Settings (environment): LISTEN (:8095), SIM_PUBLIC_BASE (http://localhost:8095: what links in answers point at), SIM_DATA (the TAB recording,
-// ../server/fixtures/live), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE and SIM_SHIFT (true: see tab.go).
+// ../server/fixtures/live), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE and SIM_SHIFT (true: see tab.go),
+// SIM_TIPS_MEETINGS (how many Australian meetings have tips, 6; 0 for all).
 package main
 
 import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 )
 
 func env(k, def string) string {
@@ -24,14 +26,21 @@ func env(k, def string) string {
 	return def
 }
 
-func newRouter(w *World, tab *tabAPI) *router {
+func newRouter(w *World, tab *tabAPI, tips *tipsFeedAPI) *router {
 	apis := []API{
 		tab,
-		&stub{name: "tipsfeed", paths: []string{"/ott-tips"}, empty: `[]`},
+		tips,
 		&stub{name: "digiapi", paths: []string{"/meetings", "/races", "/racetips", "/racedetails", "/racerunners", "/raceresults", "/exoticresults", "/racepools", "/rundown", "/races-schedule-by-channel", "/tab-odd-runners-market-order"}, empty: `{}`},
 	}
 	w.apis = apis
 	return &router{world: w, apis: apis}
+}
+
+func envInt(k string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(k)); err == nil {
+		return v
+	}
+	return def
 }
 
 func main() {
@@ -39,8 +48,9 @@ func main() {
 	w := NewWorld()
 	tab := newTab(w.Now, env("SIM_PUBLIC_BASE", "http://localhost:8095"), env("SIM_DATA", "../server/fixtures/live"), env("SIM_FIXTURES", "../server/fixtures"),
 		env("SIM_GENERATE", "true") != "false", env("SIM_SHIFT", "true") != "false")
-	rt := newRouter(w, tab)
+	tips := newTipsFeed(tab, envInt("SIM_TIPS_MEETINGS", 6))
+	rt := newRouter(w, tab, tips)
 	go w.Run()
-	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), tipsfeed and digiapi not built yet; control under /__sim/", listen, tab.source, tab.count, tab.shift)
+	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), tipsfeed, digiapi not built yet; control under /__sim/", listen, tab.source, tab.count, tab.shift)
 	log.Fatal(http.ListenAndServe(listen, rt))
 }

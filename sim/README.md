@@ -5,13 +5,15 @@ One small server (own Go module, standard library only) that answers like the AP
 | Fake | Served at | A caller sets | State |
 | --- | --- | --- | --- |
 | TAB racing | `/v1/tab-info-service/racing/dates/...` | the gateway's `TAB_API_ROOT=http://localhost:8095/v1/tab-info-service/racing/dates/` | built (the old `server/fakeapi`) |
-| Sky tips feed | `/ott-tips` | the gateway's `TIPS_FEED_URL=http://localhost:8095/ott-tips` | answers 501 until built |
+| Sky tips feed | `/ott-tips` | the gateway's `TIPS_FEED_URL=http://localhost:8095/ott-tips` | built: made from TAB's day |
 | Sky Data-DigiAPI | `/meetings`, `/races`, `/racetips`, `/racedetails`, `/racerunners`, `/raceresults`, `/exoticresults`, `/racepools`, `/rundown`, `/races-schedule-by-channel`, `/tab-odd-runners-market-order` | whatever reads it | answers 501 until built |
 
     cd sim && go run .          # :8095
     cd sim && go test ./...
 
-TAB replays the recording the graphics server writes in live mode (`SIM_DATA`, default `../server/fixtures/live`), falling back to the checked-in fixtures (`SIM_FIXTURES`). It rewrites links to itself (`SIM_PUBLIC_BASE`), shifts timestamps so the earliest race still to run is five minutes away (`SIM_SHIFT=false` to keep real times), and makes up a field for a race with no recording (`SIM_GENERATE=false` to 404 instead). Other settings: `LISTEN` (default `:8095`).
+TAB replays the recording the graphics server writes in live mode (`SIM_DATA`, default `../server/fixtures/live`), falling back to the checked-in fixtures (`SIM_FIXTURES`). It rewrites links to itself (`SIM_PUBLIC_BASE`), shifts timestamps so the earliest race still to run is five minutes away (`SIM_SHIFT=false` to keep real times), and makes up a field for a race with no recording (`SIM_GENERATE=false` to 404 instead). Other settings: `LISTEN` (default `:8095`), `SIM_TIPS_MEETINGS` (how many Australian meetings have tips, default 6; 0 for all).
+
+**The tips feed** is made from the day's racing in the TAB fake, so the two agree. Five made-up tipsters (two race callers, two form experts, and a one-name brand) tip every race of the first few Australian meetings, four places each, drawn from the tipster, day, venue and race, so the same racing gives the same tips every time. A runner scratched in TAB is dropped from the tips that picked it and leaves a gap in the places, as in the real feed; a Special pick comes as two rows (Special 0, then 1); `BravoCode` is TAB's venue code, `SkyTrackCode` is another for a few (KGR and KEG); harness is `T` (TAB says `H`). The fixtures' own races have many scratchings, so a good share of the tips are short. The output goes through the portal's real parser without a problem.
 
 ## The world, and the controls
 
@@ -26,6 +28,6 @@ The fakes share one world: a clock, a failure switch per API and a scripted time
 | `POST /__sim/timeline` `[{"at":"+2m", ...event...}]` / `GET` | script changes: `at` is `+duration` after the world started, or an RFC 3339 time. The clock moves them too |
 | `POST /__sim/reset` | the clock, the switches, the timeline and each API's own changes |
 
-Events so far: `tab` `race-status` (a race's `raceStatus` in the meetings list and its detail). Scratchings and the Sky fakes' events come with them.
+Events so far, all for `tab`: `race-status` (params `meeting` `R/RKE`, `race`, `status`: a race's `raceStatus` in the meetings list and its detail) and `scratch` (params `meeting`, `race`, `runner`, and `status` `Scratched` or `LateScratched`, the default: the runner appears in the meetings list's `scratchings` and is flagged in the race detail, and drops out of the tips feed). The Data-DigiAPI's events come with it.
 
 `server/fakeapi` is the same TAB replay as before; it goes when everything points at `sim`.
