@@ -61,12 +61,13 @@ type tabAPI struct {
 	names       map[string]map[int]string     // "R/RKE/2" -> runner number -> name, for the scratchings the timeline makes
 	template    []byte                        // a real race detail to build made-up ones from
 	fromDate    string                        // the latest day in the recording, which the day shift presents as today
+	replay      bool                          // play the recorded day out as if it were live: statuses follow the clock (see applyReplay)
 	madeCache   map[string][]byte             // made-up races by path
 	detailCache map[string]detailRunnersCache // race detail path -> its runners
 }
 
-func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift bool) *tabAPI {
-	s := &tabAPI{now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}, scratch: map[string]map[int]string{}, names: map[string]map[int]string{}}
+func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift, replay bool) *tabAPI {
+	s := &tabAPI{replay: replay, now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}, scratch: map[string]map[int]string{}, names: map[string]map[int]string{}}
 	s.load(dataDir, fixturesDir)
 	if shift {
 		s.shift = s.computeShift()
@@ -374,7 +375,7 @@ func (s *tabAPI) computeShift() time.Duration {
 	for _, mt := range m.Meetings {
 		for _, r := range mt.Races {
 			t, err := time.Parse(time.RFC3339, r.StartTime)
-			if err != nil || r.Status != "Normal" {
+			if err != nil || (r.Status != "Normal" && !s.replay) { // replaying, a finished day moves too
 				continue
 			}
 			if earliest.IsZero() || t.Before(earliest) {
@@ -458,7 +459,7 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	}
 	names := s.names
 	s.mu.Unlock()
-	if s.shift == 0 && len(overrides) == 0 && len(scratches) == 0 {
+	if s.shift == 0 && !s.replay && len(overrides) == 0 && len(scratches) == 0 {
 		return s.rewriteLinks(body), nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -467,17 +468,20 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	if err := dec.Decode(&v); err != nil {
 		return nil, err
 	}
-	if len(overrides) > 0 {
-		applyStatus(v, path, overrides)
-	}
-	if len(scratches) > 0 {
-		applyScratchings(v, path, scratches, names)
-	}
 	if s.shift != 0 {
 		v = shiftTimes(v, s.shift)
 	}
 	if days := s.dayOffset(); days != 0 {
 		v = shiftDates(v, days)
+	}
+	if s.replay {
+		applyReplay(v, s.now())
+	}
+	if len(overrides) > 0 {
+		applyStatus(v, path, overrides)
+	}
+	if len(scratches) > 0 {
+		applyScratchings(v, path, scratches, names)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -786,3 +790,52 @@ func (s *tabAPI) detailRunners(detailPath string) (nums, flagged []int) {
 }
 
 type detailRunnersCache struct{ nums, flagged []int }
+
+// applyReplay plays a recorded day out as if it were live. A race before its start time is Normal, with no result; for the three minutes after
+// it is Closed; after that it has its result and is Paying (an abandoned race stays so). The times are the shifted ones, so a finished day,
+// moved to start five minutes from now, runs through the hours of racing it had. A race-status event still wins over this.
+func applyReplay(v any, now time.Time) {
+	top, _ := v.(map[string]any)
+	if top == nil {
+		return
+	}
+	if ms, ok := top["meetings"].([]any); ok {
+		for _, x := range ms {
+			if mt, _ := x.(map[string]any); mt != nil {
+				races, _ := mt["races"].([]any)
+				for _, y := range races {
+					replayRace(y, now)
+				}
+			}
+		}
+		return
+	}
+	if _, ok := top["runners"]; ok {
+		replayRace(top, now)
+	}
+}
+
+func replayRace(v any, now time.Time) {
+	r, _ := v.(map[string]any)
+	if r == nil {
+		return
+	}
+	start, err := time.Parse(time.RFC3339, fmt.Sprint(r["raceStartTime"]))
+	if err != nil {
+		return
+	}
+	orig := fmt.Sprint(r["raceStatus"])
+	if orig == "Abandoned" || orig == "Cancelled" {
+		return
+	}
+	switch {
+	case now.Before(start):
+		r["raceStatus"] = "Normal"
+		r["results"] = []any{}
+	case now.Before(start.Add(3 * time.Minute)):
+		r["raceStatus"] = "Closed"
+		r["results"] = []any{}
+	default:
+		r["raceStatus"] = "Paying"
+	}
+}

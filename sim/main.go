@@ -8,7 +8,7 @@
 // The fakes share one world (world.go): a clock, failure switches and a scripted timeline, controlled under /__sim/ (control.go).
 //
 // Settings (environment): LISTEN (:8095), SIM_PUBLIC_BASE (http://localhost:8095: what links in answers point at), SIM_DATA (the TAB recording,
-// ../server/fixtures/live), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE and SIM_SHIFT (true: see tab.go),
+// ../server/fixtures/live), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE, SIM_SHIFT and SIM_REPLAY (true: see tab.go),
 // SIM_TIPS_MEETINGS (how many Australian meetings have tips, 6; 0 for all).
 package main
 
@@ -47,7 +47,7 @@ func main() {
 	listen := env("LISTEN", ":8095")
 	w := NewWorld()
 	tab := newTab(w.Now, env("SIM_PUBLIC_BASE", "http://localhost:8095"), env("SIM_DATA", "../server/fixtures/live"), env("SIM_FIXTURES", "../server/fixtures"),
-		env("SIM_GENERATE", "true") != "false", env("SIM_SHIFT", "true") != "false")
+		env("SIM_GENERATE", "true") != "false", env("SIM_SHIFT", "true") != "false", env("SIM_REPLAY", "true") != "false")
 	tips := newTipsFeed(tab, envInt("SIM_TIPS_MEETINGS", 6))
 	rt := newRouter(w, tab, tips)
 	go tab.card() // warm what the day's card needs (it parses a few hundred races), so the first request is not slow
