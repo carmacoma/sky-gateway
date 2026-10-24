@@ -44,3 +44,7 @@ Then, with the Tips Portal running with `GATEWAY_URL=http://localhost:8081`, `GA
 The gateway answers from its copy and refreshes in the background (the tips feed's copy lives 30 seconds), so a change can take one more portal import, or one more server poll, to show.
 
 `node scripts/sim-e2e.mjs` (`npm run e2e:sim`) does the above and checks it: it starts the stack, makes a scratching and asserts that it arrives in the tips feed, the gateway, the server's event log and racing data and, with `PORTAL_DIR=../tips-portal`, in the portal's tip for the tipster (the lower picks move up) and then on the server. 28 checks with the portal (16 without), about two minutes; it stops what it started (`KEEP=1` leaves it).
+
+### On macOS
+
+`scripts/dev-stack.sh` and `sim-e2e.mjs` work on macOS (bash 3.2 is enough; `setsid` is replaced by perl, which macOS has). You need Go 1.26 (`go version`), Node 22 (`node -v`), `brew install nats-server`, and `npm install` in the repository root. `sim-e2e.mjs` starts no web apps (`NO_APPS=1`). With the portal: `PORTAL_DIR=../tips-portal node scripts/sim-e2e.mjs` (run `npm install` there too; Node 22.13 or newer for `node:sqlite`).
