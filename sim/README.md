@@ -48,3 +48,10 @@ The gateway answers from its copy and refreshes in the background (the tips feed
 ### On macOS
 
 `scripts/dev-stack.sh` and `sim-e2e.mjs` work on macOS (bash 3.2 is enough; `setsid` is replaced by perl, which macOS has). You need Go 1.26 (`go version`), Node 22 (`node -v`), `brew install nats-server`, and `npm install` in the repository root. `sim-e2e.mjs` starts no web apps (`NO_APPS=1`). With the portal: `PORTAL_DIR=../tips-portal node scripts/sim-e2e.mjs` (run `npm install` there too; Node 22.13 or newer for `node:sqlite`).
+
+### In Docker
+
+    TAB_API_ROOT=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL=http://sim:8095/ott-tips FIXTURE_FILE= \
+      docker compose --profile sim up --build
+
+The gateway and the server then run against the simulator and need no internet. It replays `server/fixtures/live`; to replay a crawl, put the file in `server/fixtures/` and add `SIM_DATA_NAME=<its name>`. `SIM_TIPS_MEETINGS` and `SIM_REPLAY` are passed on. The controls are at `http://localhost:8095/__sim/`. Not tried with Docker (none where it was written): the image's build steps were run by hand and the compose file parsed.

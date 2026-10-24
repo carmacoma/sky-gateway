@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	_ "time/tzdata" // Australia/Sydney, for a container with no zone files
 )
 
 func env(k, def string) string {
