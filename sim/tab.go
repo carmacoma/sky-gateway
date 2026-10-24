@@ -1,0 +1,394 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// tabAPI stands in for the TAB racing API. It replays a recording of the real API's responses (the folder the graphics server writes in live
+// mode) at the same paths, so the gateway and the server run their real code against it. It is the old server/fakeapi, now one fake among
+// several, with the clock, the failure switches and the timeline coming from the world.
+//
+// Before serving a response it rewrites the links in it to point back at itself, shifts every timestamp so the earliest race still to run
+// starts five minutes from the world's now (unless SIM_SHIFT=false), and applies the race status changes the timeline has made. A race with no
+// recording gets a made-up field built from a real one (marked _fake) unless SIM_GENERATE=false. With no recording at all it serves the
+// checked-in fixtures.
+//
+// Events: kind race-status, params meeting (R/RKE), race (2) and status (Closed).
+
+const (
+	realHost = "https://api.beta.tab.com.au"
+	apiPath  = "/v1/tab-info-service/racing/dates"
+)
+
+var (
+	racePath = regexp.MustCompile(`/meetings/([A-Za-z])/([^/]+)/races/(\d+)$`)
+	// anyRace also matches the odd race names the API uses for overseas fixed-odds races, such as ".../races/NAVAN%20R04%2007%2F10".
+	anyRace     = regexp.MustCompile(`/meetings/([A-Za-z])/([^/]+)/races/([^/]+)$`)
+	raceNumber  = regexp.MustCompile(`(?i)\bR(\d+)\b|(\d+)$`)
+	timeString  = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d`)
+	errNotFound = []byte(`{"error":"not in the recording"}`)
+)
+
+type tabAPI struct {
+	now      func() time.Time
+	base     string // what links in responses are rewritten to
+	shift    time.Duration
+	generate bool
+
+	origins map[string]bool   // scheme://host of every recorded URL, all rewritten to base
+	byKey   map[string][]byte // canonical path and query -> response
+	byPath  map[string][]byte // path alone, when the query differs
+	source  string
+	count   int
+
+	mu       sync.Mutex
+	status   map[string]string // "R/RKE/2" -> status
+	template []byte            // a real race detail to build made-up ones from
+}
+
+func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift bool) *tabAPI {
+	s := &tabAPI{now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}}
+	s.load(dataDir, fixturesDir)
+	if shift {
+		s.shift = s.computeShift()
+	}
+	return s
+}
+
+func key(path, rawQuery string) string { return canonicalParts(strings.TrimRight(path, "/"), rawQuery) }
+
+func (s *tabAPI) Name() string          { return "tab" }
+func (s *tabAPI) Match(p string) bool   { return strings.HasPrefix(p, "/v1/") }
+func (s *tabAPI) Handler() http.Handler { return http.HandlerFunc(s.serve) }
+func (s *tabAPI) Empty() string         { return `{"meetings":[]}` }
+
+func (s *tabAPI) Info() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return map[string]any{"built": true, "source": s.source, "responses": s.count, "shift": s.shift.String(), "generate": s.generate, "statusChanges": s.status}
+}
+
+func (s *tabAPI) Reset() {
+	s.mu.Lock()
+	s.status = map[string]string{}
+	s.mu.Unlock()
+}
+
+// Apply: race-status changes a race's raceStatus in the meetings list and the race detail.
+func (s *tabAPI) Apply(e Event) error {
+	switch e.Kind {
+	case "race-status":
+		meeting, race, status := e.Params["meeting"], e.Params["race"], e.Params["status"]
+		if strings.Count(meeting, "/") != 1 || race == "" || status == "" {
+			return fmt.Errorf("race-status needs params meeting (R/RKE), race and status")
+		}
+		s.mu.Lock()
+		s.status[meeting+"/"+race] = status
+		s.mu.Unlock()
+		return nil
+	}
+	return &unsupported{api: "tab", kind: e.Kind}
+}
+
+func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.byKey[key(r.URL.EscapedPath(), r.URL.RawQuery)]
+	if !ok {
+		body, ok = s.byPath[strings.TrimRight(r.URL.EscapedPath(), "/")]
+	}
+	if !ok && s.generate {
+		body, ok = s.made(r.URL.EscapedPath())
+	}
+	if !ok {
+		log.Printf("404 %s", r.URL.RequestURI())
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		w.Write(errNotFound)
+		return
+	}
+	out, err := s.process(body, r.URL.Path)
+	if err != nil {
+		log.Printf("500 %s: %v", r.URL.RequestURI(), err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	// The gateway tells the graphics server the data came from a stand-in by a host that is not tab.com.au; nothing more is needed here.
+	w.Write(out)
+}
+
+func (s *tabAPI) add(path, rawQuery string, body []byte) {
+	s.byKey[key(path, rawQuery)] = body
+	if _, ok := s.byPath[strings.TrimRight(path, "/")]; !ok {
+		s.byPath[strings.TrimRight(path, "/")] = body
+	}
+}
+
+// load reads the recording, then fills the gaps from the checked-in fixtures.
+func (s *tabAPI) load(dataDir, fixturesDir string) {
+	entries, err := readRecording(dataDir)
+	if err != nil {
+		log.Printf("reading the recording: %v", err)
+	}
+	for _, e := range entries {
+		path, query := splitURL(e.URL)
+		s.add(path, query, e.Body)
+		if i := strings.Index(e.URL, "://"); i >= 0 {
+			rest := e.URL[i+3:]
+			if j := strings.IndexByte(rest, '/'); j >= 0 {
+				rest = rest[:j]
+			}
+			s.origins[e.URL[:i+3]+rest] = true
+		}
+	}
+	s.count = len(entries)
+	s.source = "recording in " + dataDir
+	if len(entries) == 0 {
+		s.source = "checked-in fixtures only (no recording in " + dataDir + ")"
+	}
+	// Fixtures fill whatever the recording doesn't have.
+	var dates struct {
+		Dates []struct {
+			MeetingDate string `json:"meetingDate"`
+			DateName    string `json:"dateName"`
+		} `json:"dates"`
+	}
+	datesBody, derr := os.ReadFile(filepath.Join(fixturesDir, "dates.json"))
+	if derr == nil && json.Unmarshal(datesBody, &dates) == nil {
+		for _, d := range dates.Dates {
+			if d.DateName != "today" {
+				continue
+			}
+			add := func(path string, body []byte) {
+				if _, ok := s.byKey[key(path, "jurisdiction=NSW")]; !ok {
+					s.add(path, "jurisdiction=NSW", body)
+					s.count++
+				}
+			}
+			add(apiPath, datesBody)
+			if b, err := os.ReadFile(filepath.Join(fixturesDir, "today-meetings.json")); err == nil {
+				add(apiPath+"/"+d.MeetingDate+"/meetings", b)
+			}
+			if b, err := os.ReadFile(filepath.Join(fixturesDir, "races", "R-RKE-1.json")); err == nil {
+				add(apiPath+"/"+d.MeetingDate+"/meetings/R/RKE/races/1", b)
+			}
+		}
+	}
+	for path, b := range s.byPath {
+		if racePath.MatchString(path) && bytes.Contains(b, []byte(`"runners"`)) {
+			s.template = b
+			break
+		}
+	}
+}
+
+func splitURL(raw string) (path, query string) {
+	i := strings.IndexByte(raw, '?')
+	rest := raw
+	if i >= 0 {
+		rest, query = raw[:i], raw[i+1:]
+	}
+	if j := strings.Index(rest, "://"); j >= 0 {
+		rest = rest[j+3:]
+		if k := strings.IndexByte(rest, '/'); k >= 0 {
+			rest = rest[k:]
+		} else {
+			rest = "/"
+		}
+	}
+	return rest, query
+}
+
+// latestMeetings is the meetings list for the latest date in the recording.
+func (s *tabAPI) latestMeetings() []byte {
+	var best []byte
+	bestPath := ""
+	for path, b := range s.byPath {
+		// Paths hold the date as yyyy-mm-dd, so the greatest path is the latest day.
+		if strings.HasSuffix(path, "/meetings") && path > bestPath {
+			best, bestPath = b, path
+		}
+	}
+	return best
+}
+
+// computeShift is how far to move every timestamp so the earliest race still
+// to run starts five minutes from now. A recording whose races are still ahead
+// keeps its real times.
+func (s *tabAPI) computeShift() time.Duration {
+	body := s.latestMeetings()
+	if body == nil {
+		return 0
+	}
+	var m struct {
+		Meetings []struct {
+			Races []struct {
+				StartTime string `json:"raceStartTime"`
+				Status    string `json:"raceStatus"`
+			} `json:"races"`
+		} `json:"meetings"`
+	}
+	if json.Unmarshal(body, &m) != nil {
+		return 0
+	}
+	var earliest time.Time
+	for _, mt := range m.Meetings {
+		for _, r := range mt.Races {
+			t, err := time.Parse(time.RFC3339, r.StartTime)
+			if err != nil || r.Status != "Normal" {
+				continue
+			}
+			if earliest.IsZero() || t.Before(earliest) {
+				earliest = t
+			}
+		}
+	}
+	if earliest.IsZero() || !earliest.Before(s.now()) {
+		return 0
+	}
+	return s.now().Add(5 * time.Minute).Sub(earliest)
+}
+
+// made builds a race detail for a race the recording lacks, from a real one.
+func (s *tabAPI) made(path string) ([]byte, bool) {
+	m := anyRace.FindStringSubmatch(path)
+	if m == nil || s.template == nil {
+		return nil, false
+	}
+	var d map[string]any
+	if json.Unmarshal(s.template, &d) != nil {
+		return nil, false
+	}
+	venue, err := url.PathUnescape(m[2])
+	if err != nil {
+		venue = m[2]
+	}
+	name, err := url.PathUnescape(m[3])
+	if err != nil {
+		name = m[3]
+	}
+	n := 1
+	if nm := raceNumber.FindStringSubmatch(name); nm != nil {
+		n, _ = strconv.Atoi(nm[1] + nm[2])
+	}
+	d["raceNumber"] = n
+	d["raceName"] = fmt.Sprintf("Made-up race %d", n)
+	d["results"] = []any{}
+	d["_fake"] = true
+	if runners, ok := d["runners"].([]any); ok {
+		for _, x := range runners {
+			if r, ok := x.(map[string]any); ok {
+				r["runnerName"] = fmt.Sprintf("%s R%d #%v", strings.ToUpper(venue), n, r["runnerNumber"])
+			}
+		}
+	}
+	b, err := json.Marshal(d)
+	return b, err == nil
+}
+
+// process applies the time shift and any status changes, and points links at us.
+func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
+	s.mu.Lock()
+	overrides := make(map[string]string, len(s.status))
+	for k, v := range s.status {
+		overrides[k] = v
+	}
+	s.mu.Unlock()
+	if s.shift == 0 && len(overrides) == 0 {
+		return s.rewriteLinks(body), nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber() // keep numbers exactly as the API wrote them
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	if len(overrides) > 0 {
+		applyStatus(v, path, overrides)
+	}
+	if s.shift != 0 {
+		v = shiftTimes(v, s.shift)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return s.rewriteLinks(buf.Bytes()), nil
+}
+
+// rewriteLinks points every link at the fake API instead of the host it was recorded from.
+func (s *tabAPI) rewriteLinks(b []byte) []byte {
+	for o := range s.origins {
+		b = bytes.ReplaceAll(b, []byte(o), []byte(s.base))
+	}
+	return b
+}
+
+// applyStatus sets raceStatus on a meetings list, or on a race detail.
+func applyStatus(v any, path string, overrides map[string]string) {
+	top, _ := v.(map[string]any)
+	if top == nil {
+		return
+	}
+	if ms, ok := top["meetings"].([]any); ok {
+		for _, x := range ms {
+			mt, _ := x.(map[string]any)
+			if mt == nil {
+				continue
+			}
+			prefix := fmt.Sprintf("%v/%v/", mt["raceType"], mt["venueMnemonic"])
+			races, _ := mt["races"].([]any)
+			for _, y := range races {
+				if r, _ := y.(map[string]any); r != nil {
+					if st, ok := overrides[prefix+fmt.Sprint(r["raceNumber"])]; ok {
+						r["raceStatus"] = st
+					}
+				}
+			}
+		}
+		return
+	}
+	if m := racePath.FindStringSubmatch(path); m != nil {
+		if st, ok := overrides[m[1]+"/"+m[2]+"/"+m[3]]; ok {
+			top["raceStatus"] = st
+		}
+	}
+}
+
+// shiftTimes moves every timestamp string in the response by d.
+func shiftTimes(v any, d time.Duration) any {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			x[k] = shiftTimes(e, d)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = shiftTimes(e, d)
+		}
+	case string:
+		if timeString.MatchString(x) {
+			if t, err := time.Parse(time.RFC3339Nano, x); err == nil {
+				layout := time.RFC3339
+				if strings.Contains(x, ".") {
+					layout = "2006-01-02T15:04:05.000Z07:00"
+				}
+				return t.Add(d).UTC().Format(layout)
+			}
+		}
+	}
+	return v
+}
