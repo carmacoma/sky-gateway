@@ -55,12 +55,14 @@ type tabAPI struct {
 	source  string
 	count   int
 
-	mu       sync.Mutex
-	status   map[string]string         // "R/RKE/2" -> status
-	scratch  map[string]map[int]string // "R/RKE/2" -> runner number -> Scratched or LateScratched
-	names    map[string]map[int]string // "R/RKE/2" -> runner number -> name, for the scratchings the timeline makes
-	template []byte                    // a real race detail to build made-up ones from
-	fromDate string                    // the latest day in the recording, which the day shift presents as today
+	mu          sync.Mutex
+	status      map[string]string             // "R/RKE/2" -> status
+	scratch     map[string]map[int]string     // "R/RKE/2" -> runner number -> Scratched or LateScratched
+	names       map[string]map[int]string     // "R/RKE/2" -> runner number -> name, for the scratchings the timeline makes
+	template    []byte                        // a real race detail to build made-up ones from
+	fromDate    string                        // the latest day in the recording, which the day shift presents as today
+	madeCache   map[string][]byte             // made-up races by path
+	detailCache map[string]detailRunnersCache // race detail path -> its runners
 }
 
 func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift bool) *tabAPI {
@@ -370,6 +372,12 @@ func (s *tabAPI) made(path string) ([]byte, bool) {
 	if m == nil || s.template == nil {
 		return nil, false
 	}
+	s.mu.Lock()
+	cached, ok := s.madeCache[path]
+	s.mu.Unlock()
+	if ok {
+		return cached, true
+	}
 	var d map[string]any
 	if json.Unmarshal(s.template, &d) != nil {
 		return nil, false
@@ -404,6 +412,14 @@ func (s *tabAPI) made(path string) ([]byte, bool) {
 		}
 	}
 	b, err := json.Marshal(d)
+	if err == nil {
+		s.mu.Lock()
+		if s.madeCache == nil {
+			s.madeCache = map[string][]byte{}
+		}
+		s.madeCache[path] = b // a made-up race is the same every time, and the day's card asks for hundreds
+		s.mu.Unlock()
+	}
 	return b, err == nil
 }
 
@@ -657,27 +673,10 @@ func (s *tabAPI) card() card {
 				cr.Scratched[n] = true
 			}
 			detailPath := strings.TrimSuffix(path, "/meetings") + "/meetings/" + m.Type + "/" + m.Venue + "/races/" + strconv.Itoa(r.Number)
-			detail, ok := s.byPath[detailPath]
-			if !ok && s.generate {
-				detail, ok = s.made(detailPath)
-			}
-			if ok {
-				var d struct {
-					Runners []struct {
-						Number int `json:"runnerNumber"`
-						Fixed  struct {
-							Status string `json:"bettingStatus"`
-						} `json:"fixedOdds"`
-					} `json:"runners"`
-				}
-				if json.Unmarshal(detail, &d) == nil {
-					for _, ru := range d.Runners {
-						cr.Runners = append(cr.Runners, ru.Number)
-						if strings.Contains(ru.Fixed.Status, "Scratched") {
-							cr.Scratched[ru.Number] = true
-						}
-					}
-				}
+			nums, flagged := s.detailRunners(detailPath)
+			cr.Runners = nums
+			for _, n := range flagged {
+				cr.Scratched[n] = true
 			}
 			cm.Races = append(cm.Races, cr)
 		}
@@ -723,3 +722,45 @@ func (s *tabAPI) runnerName(meeting, race string, runner int) string {
 	}
 	return ""
 }
+
+// detailRunners is a race detail's runner numbers and those it flags as scratched. The answer is kept: the recording does not change, and the
+// day's card asks for hundreds of races.
+func (s *tabAPI) detailRunners(detailPath string) (nums, flagged []int) {
+	s.mu.Lock()
+	c, ok := s.detailCache[detailPath]
+	s.mu.Unlock()
+	if ok {
+		return c.nums, c.flagged
+	}
+	detail, ok := s.byPath[detailPath]
+	if !ok && s.generate {
+		detail, ok = s.made(detailPath)
+	}
+	if ok {
+		var d struct {
+			Runners []struct {
+				Number int `json:"runnerNumber"`
+				Fixed  struct {
+					Status string `json:"bettingStatus"`
+				} `json:"fixedOdds"`
+			} `json:"runners"`
+		}
+		if json.Unmarshal(detail, &d) == nil {
+			for _, ru := range d.Runners {
+				nums = append(nums, ru.Number)
+				if strings.Contains(ru.Fixed.Status, "Scratched") {
+					flagged = append(flagged, ru.Number)
+				}
+			}
+		}
+	}
+	s.mu.Lock()
+	if s.detailCache == nil {
+		s.detailCache = map[string]detailRunnersCache{}
+	}
+	s.detailCache[detailPath] = detailRunnersCache{nums, flagged}
+	s.mu.Unlock()
+	return nums, flagged
+}
+
+type detailRunnersCache struct{ nums, flagged []int }

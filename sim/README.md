@@ -42,3 +42,5 @@ Then, with the Tips Portal running with `GATEWAY_URL=http://localhost:8081`, `GA
     node scripts/sim-check.mjs BNY 1 --show   # the server's view: the race's scratchings, the tips, the event log
 
 The gateway answers from its copy and refreshes in the background (the tips feed's copy lives 30 seconds), so a change can take one more portal import, or one more server poll, to show.
+
+`node scripts/sim-e2e.mjs` (`npm run e2e:sim`) does the above and checks it: it starts the stack, makes a scratching and asserts that it arrives in the tips feed, the gateway, the server's event log and racing data and, with `PORTAL_DIR=../tips-portal`, in the portal's tip for the tipster (the lower picks move up) and then on the server. 28 checks with the portal (16 without), about two minutes; it stops what it started (`KEEP=1` leaves it).

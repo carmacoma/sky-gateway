@@ -50,6 +50,7 @@ func main() {
 		env("SIM_GENERATE", "true") != "false", env("SIM_SHIFT", "true") != "false")
 	tips := newTipsFeed(tab, envInt("SIM_TIPS_MEETINGS", 6))
 	rt := newRouter(w, tab, tips)
+	go tab.card() // warm what the day's card needs (it parses a few hundred races), so the first request is not slow
 	go w.Run()
 	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), digiapi not built yet; control under /__sim/", listen, tab.source, tab.count, tab.shift)
 	log.Fatal(http.ListenAndServe(listen, rt))
