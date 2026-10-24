@@ -29,8 +29,12 @@ func canonicalParts(escapedPath, rawQuery string) string {
 	return escapedPath + "?" + q.Encode() // Encode sorts by key
 }
 
-// readRecording reads every saved response in dir.
+// readRecording reads every saved response in dir. A file instead of a folder is read as a crawl (scripts: `server crawl`, one JSON object per
+// line in gzip members: url, status, fetchedAt, body), so any crawl of the TAB API can drive the simulator.
 func readRecording(dir string) ([]recordedEntry, error) {
+	if fi, err := os.Stat(dir); err == nil && !fi.IsDir() {
+		return readCrawl(dir)
+	}
 	files, err := filepath.Glob(filepath.Join(dir, "api", "*.json.gz"))
 	if err != nil {
 		return nil, err
@@ -63,4 +67,36 @@ func readGz(path string) (recordedEntry, error) {
 	}
 	var e recordedEntry
 	return e, json.Unmarshal(b, &e)
+}
+
+func readCrawl(file string) ([]recordedEntry, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f) // reads every member
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	dec := json.NewDecoder(zr)
+	var out []recordedEntry
+	for {
+		var r struct {
+			URL       string          `json:"url"`
+			Status    int             `json:"status"`
+			FetchedAt time.Time       `json:"fetchedAt"`
+			Body      json.RawMessage `json:"body"`
+		}
+		if err := dec.Decode(&r); err != nil {
+			if err == io.EOF {
+				return out, nil
+			}
+			return out, fmt.Errorf("%s: %w (read %d answers)", file, err, len(out))
+		}
+		if r.Status == 200 && len(r.Body) > 0 && json.Valid(r.Body) {
+			out = append(out, recordedEntry{URL: r.URL, SavedAt: r.FetchedAt, Body: r.Body})
+		}
+	}
 }

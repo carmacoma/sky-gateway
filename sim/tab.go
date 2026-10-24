@@ -244,13 +244,19 @@ func (s *tabAPI) load(dataDir, fixturesDir string) {
 	}
 	for _, e := range entries {
 		path, query := splitURL(e.URL)
+		path = strings.TrimPrefix(path, "/tab") // a crawl made through the gateway has /tab/v1/... paths
 		s.add(path, query, e.Body)
 		if i := strings.Index(e.URL, "://"); i >= 0 {
 			rest := e.URL[i+3:]
+			tail := ""
 			if j := strings.IndexByte(rest, '/'); j >= 0 {
-				rest = rest[:j]
+				rest, tail = rest[:j], rest[j:]
 			}
-			s.origins[e.URL[:i+3]+rest] = true
+			origin := e.URL[:i+3] + rest
+			if strings.HasPrefix(tail, "/tab/v1/") {
+				origin += "/tab" // a crawl made through the gateway: its links read http://gateway/tab/v1/...
+			}
+			s.origins[origin] = true
 		}
 	}
 	s.count = len(entries)
@@ -317,16 +323,32 @@ func (s *tabAPI) latestMeetings() []byte {
 	return b
 }
 
+// latestMeetingsPath is the meetings list of the day the simulator presents: the day in the recording with the most race details under a venue
+// code (ties: the later day). A crawl also holds the days to come, which have meetings lists (mostly fixed-odds only, with no venue codes) and
+// few or no race details; the real race day in it is the one the simulator wants. With no day that has races, the latest day there is.
 func (s *tabAPI) latestMeetingsPath() (string, []byte) {
-	var best []byte
-	bestPath := ""
-	for path, b := range s.byPath {
-		// Paths hold the date as yyyy-mm-dd, so the greatest path is the latest day.
-		if strings.HasSuffix(path, "/meetings") && path > bestPath {
-			best, bestPath = b, path
+	races := map[string]int{}
+	for path := range s.byPath {
+		if i := strings.Index(path, "/meetings/"); i > 0 && racePath.MatchString(path) {
+			races[path[:i]+"/meetings"]++
 		}
 	}
-	return bestPath, best
+	best, bestAny := "", ""
+	for path := range s.byPath {
+		if !strings.HasSuffix(path, "/meetings") {
+			continue
+		}
+		if path > bestAny {
+			bestAny = path
+		}
+		if n := races[path]; n > 0 && (best == "" || n > races[best] || (n == races[best] && path > best)) {
+			best = path
+		}
+	}
+	if best == "" {
+		best = bestAny
+	}
+	return best, s.byPath[best]
 }
 
 // computeShift is how far to move every timestamp so the earliest race still
