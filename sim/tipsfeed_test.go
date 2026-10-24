@@ -91,6 +91,9 @@ func TestTipsFeedDropsAScratchedPickAndLeavesTheGap(t *testing.T) {
 		}
 	}
 	// TAB shows it too, in the meetings list and in the race detail
+	if rec := do(h, "GET", meetingsURL, ""); !strings.Contains(rec.Body.String(), `"runnerName":"RUNNER `+string(rune('0'+victim.RunnerNumber))+`","runnerNumber"`) && !strings.Contains(rec.Body.String(), `"runnerName":"RUNNER `+string(rune('0'+victim.RunnerNumber))+`"`) {
+		t.Errorf("the scratching should carry the runner's real name: %s", rec.Body)
+	}
 	if rec := do(h, "GET", meetingsURL, ""); !strings.Contains(rec.Body.String(), `"bettingStatus":"LateScratched"`) {
 		t.Errorf("the meetings list does not show the scratching: %s", rec.Body)
 	}

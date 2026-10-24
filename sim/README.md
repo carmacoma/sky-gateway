@@ -11,7 +11,7 @@ One small server (own Go module, standard library only) that answers like the AP
     cd sim && go run .          # :8095
     cd sim && go test ./...
 
-TAB replays the recording the graphics server writes in live mode (`SIM_DATA`, default `../server/fixtures/live`), falling back to the checked-in fixtures (`SIM_FIXTURES`). It rewrites links to itself (`SIM_PUBLIC_BASE`), shifts timestamps so the earliest race still to run is five minutes away (`SIM_SHIFT=false` to keep real times), and makes up a field for a race with no recording (`SIM_GENERATE=false` to 404 instead). Other settings: `LISTEN` (default `:8095`), `SIM_TIPS_MEETINGS` (how many Australian meetings have tips, default 6; 0 for all).
+TAB replays the recording the graphics server writes in live mode (`SIM_DATA`, default `../server/fixtures/live`), falling back to the checked-in fixtures (`SIM_FIXTURES`). **The recorded day is presented as today:** every plain date (`meetingDate`, the dates list, `/dates/<date>` in paths and links) moves by the whole days between the recording's latest day and today in Sydney, as the timestamps already move, so a caller that only asks for dates near today (the gateway's readers do) behaves as on a real race day. It rewrites links to itself (`SIM_PUBLIC_BASE`), shifts timestamps so the earliest race still to run is five minutes away (`SIM_SHIFT=false` to keep real times), and makes up a field for a race with no recording (`SIM_GENERATE=false` to 404 instead). Other settings: `LISTEN` (default `:8095`), `SIM_TIPS_MEETINGS` (how many Australian meetings have tips, default 6; 0 for all).
 
 **The tips feed** is made from the day's racing in the TAB fake, so the two agree. Five made-up tipsters (two race callers, two form experts, and a one-name brand) tip every race of the first few Australian meetings, four places each, drawn from the tipster, day, venue and race, so the same racing gives the same tips every time. A runner scratched in TAB is dropped from the tips that picked it and leaves a gap in the places, as in the real feed; a Special pick comes as two rows (Special 0, then 1); `BravoCode` is TAB's venue code, `SkyTrackCode` is another for a few (KGR and KEG); harness is `T` (TAB says `H`). The fixtures' own races have many scratchings, so a good share of the tips are short. The output goes through the portal's real parser without a problem.
 
@@ -31,3 +31,14 @@ The fakes share one world: a clock, a failure switch per API and a scripted time
 Events so far, all for `tab`: `race-status` (params `meeting` `R/RKE`, `race`, `status`: a race's `raceStatus` in the meetings list and its detail) and `scratch` (params `meeting`, `race`, `runner`, and `status` `Scratched` or `LateScratched`, the default: the runner appears in the meetings list's `scratchings` and is flagged in the race detail, and drops out of the tips feed). The Data-DigiAPI's events come with it.
 
 `server/fakeapi` is the same TAB replay as before; it goes when everything points at `sim`.
+
+## Running the whole stack against it
+
+    SIM=1 scripts/dev-stack.sh            # sim, gateway (TAB and tips feed upstreams pointed at it), NATS, the server in live mode, the displays
+
+Then, with the Tips Portal running with `GATEWAY_URL=http://localhost:8081`, `GATEWAY_KEY=dev-portal-key-00000`, `FEED_URL=http://localhost:8081/tipsfeed/ott-tips` (and `PORTAL_URL`/`PORTAL_KEY` given to `dev-stack.sh` so the server reads its tips), a scratching made in the simulator reaches everything:
+
+    curl -XPOST localhost:8095/__sim/event -d '{"api":"tab","kind":"scratch","params":{"meeting":"R/BNY","race":"1","runner":"5"}}'
+    node scripts/sim-check.mjs BNY 1 --show   # the server's view: the race's scratchings, the tips, the event log
+
+The gateway answers from its copy and refreshes in the background (the tips feed's copy lives 30 seconds), so a change can take one more portal import, or one more server poll, to show.

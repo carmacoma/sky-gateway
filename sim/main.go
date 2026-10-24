@@ -51,6 +51,6 @@ func main() {
 	tips := newTipsFeed(tab, envInt("SIM_TIPS_MEETINGS", 6))
 	rt := newRouter(w, tab, tips)
 	go w.Run()
-	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), tipsfeed, digiapi not built yet; control under /__sim/", listen, tab.source, tab.count, tab.shift)
+	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), digiapi not built yet; control under /__sim/", listen, tab.source, tab.count, tab.shift)
 	log.Fatal(http.ListenAndServe(listen, rt))
 }

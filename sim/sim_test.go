@@ -173,3 +173,30 @@ func TestEventsAreChecked(t *testing.T) {
 		t.Errorf("info: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestTheRecordedDayIsPresentedAsToday(t *testing.T) {
+	fixed := time.Date(2026, 10, 24, 11, 0, 0, 0, sydney) // a Saturday; the recording is from the 7th
+	tab := newTab(func() time.Time { return fixed }, "http://sim:8095", t.TempDir(), t.TempDir(), false, false)
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-07/meetings", "jurisdiction=NSW",
+		[]byte(`{"meetings":[{"meetingName":"RANDWICK","location":"NSW","raceType":"R","venueMnemonic":"RAN","meetingDate":"2026-10-07","races":[{"raceNumber":1,"raceStartTime":"2026-10-07T03:20:00.000Z","raceStatus":"Normal"}]}]}`))
+	tab.fromDate, tab.shift = "2026-10-07", 17*24*time.Hour
+	if !tab.dayShifted() {
+		t.Fatal("not shifted")
+	}
+	h := newRouter(NewWorld(), tab, newTipsFeed(tab, 0))
+	rec := do(h, "GET", "/v1/tab-info-service/racing/dates/2026-10-24/meetings?jurisdiction=NSW", "")
+	got := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(got, `"meetingDate":"2026-10-24"`) || !strings.Contains(got, "2026-10-24T03:20:00.000Z") || strings.Contains(got, "2026-10-07") {
+		t.Fatalf("today's meetings: %d %s", rec.Code, got)
+	}
+	if rec := do(h, "GET", "/v1/tab-info-service/racing/dates/2026-10-07/meetings?jurisdiction=NSW", ""); rec.Code != 404 {
+		t.Errorf("the recorded day under its old date is gone (it is today now): %d", rec.Code)
+	}
+	tab.add("/v1/tab-info-service/racing/dates", "jurisdiction=NSW", []byte(`{"dates":[{"_links":{"meetings":"https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings?jurisdiction=NSW"},"dateName":"today","meetingDate":"2026-10-07"},{"meetingDate":"2026-10-08"}]}`))
+	if got := do(h, "GET", "/v1/tab-info-service/racing/dates?jurisdiction=NSW", "").Body.String(); !strings.Contains(got, `"meetingDate":"2026-10-24"`) || !strings.Contains(got, `"meetingDate":"2026-10-25"`) || !strings.Contains(got, "/dates/2026-10-24/meetings") {
+		t.Errorf("the dates list: %s", got)
+	}
+	if d := tab.card().Date; d != "2026-10-24" {
+		t.Errorf("the card's day: %s", d)
+	}
+}
