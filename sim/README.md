@@ -30,7 +30,7 @@ The fakes share one world: a clock, a failure switch per API and a scripted time
 | `POST /__sim/timeline` `[{"at":"+2m", ...event...}]` / `GET` | script changes: `at` is `+duration` after the world started, or an RFC 3339 time. The clock moves them too |
 | `POST /__sim/reset` | the clock, the switches, the timeline and each API's own changes |
 
-Events so far, all for `tab`: `race-status` (params `meeting` `R/RKE`, `race`, `status`: a race's `raceStatus` in the meetings list and its detail) and `scratch` (params `meeting`, `race`, `runner`, and `status` `Scratched` or `LateScratched`, the default: the runner appears in the meetings list's `scratchings` and is flagged in the race detail, and drops out of the tips feed). The Data-DigiAPI's events come with it.
+Events so far, all for `tab`: `race-status` (params `meeting` `R/RKE`, `race`, `status`: a race's `raceStatus` in the meetings list and its detail) and `scratch` (params `meeting`, `race`, `runner`, and `status` `Scratched`, `LateScratched` (the default) or `auto`, which follows the cutoff rule: thoroughbreds in NSW, QLD and VIC are late from 08:00 AEDT, in WA from 08:00 AWST = 11:00 AEDT, everything else is late: the runner appears in the meetings list's `scratchings` and is flagged in the race detail, and drops out of the tips feed). The Data-DigiAPI's events come with it.
 
 `server/fakeapi` is the same TAB replay as before; it goes when everything points at `sim`.
 

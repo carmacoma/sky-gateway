@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func feedRows(t *testing.T, h http.Handler) []tipRow {
@@ -182,5 +183,35 @@ func TestTheRaceDetailFlagsAScratchingLateWhateverTheListSays(t *testing.T) {
 	detail := do(h, "GET", "/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/RAN/races/2?jurisdiction=NSW", "").Body.String()
 	if !strings.Contains(detail, `"bettingStatus":"LateScratched"`) {
 		t.Errorf("the race detail's market status is LateScratched, as in the real API: %s", detail)
+	}
+}
+
+// A scratching made with status auto follows the cutoff rule: Scratched before 08:00 Sydney time at a thoroughbred meeting in NSW, QLD or VIC and
+// LateScratched from then on; where the cutoff is not known (another state, a greyhound meeting) it is LateScratched, as the default is.
+func TestAutoScratchStatusFollowsTheCutoff(t *testing.T) {
+	clock := time.Date(2026, 10, 25, 7, 59, 0, 0, sydney)
+	tab := newTab(func() time.Time { return clock }, "http://sim:8095", t.TempDir(), t.TempDir(), false, false, false)
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-25/meetings", "jurisdiction=NSW",
+		[]byte(`{"meetings":[{"meetingName":"A","location":"NSW","raceType":"R","venueMnemonic":"AAA","races":[]},{"meetingName":"B","location":"SA","raceType":"R","venueMnemonic":"BBB","races":[]},{"meetingName":"C","location":"QLD","raceType":"G","venueMnemonic":"CCC","races":[]},{"meetingName":"D","location":"VIC","raceType":"R","venueMnemonic":"DDD","races":[]},{"meetingName":"E","location":"WA","raceType":"R","venueMnemonic":"EEE","races":[]}]}`))
+	for _, c := range []struct {
+		at      time.Time
+		meeting string
+		want    string
+	}{
+		{clock, "R/AAA", "Scratched"},
+		{clock, "R/DDD", "Scratched"},
+		{clock.Add(time.Minute), "R/AAA", "LateScratched"},
+		{clock.Add(time.Minute), "R/DDD", "LateScratched"},
+		{clock.Add(time.Minute), "R/EEE", "Scratched"}, // WA: 08:00 AWST is 11:00 AEDT
+		{time.Date(2026, 10, 25, 10, 59, 0, 0, sydney), "R/EEE", "Scratched"},
+		{time.Date(2026, 10, 25, 11, 0, 0, 0, sydney), "R/EEE", "LateScratched"},
+		{clock.Add(-time.Hour), "R/BBB", "LateScratched"},
+		{clock.Add(-time.Hour), "G/CCC", "LateScratched"},
+		{clock, "R/NOPE", "LateScratched"},
+	} {
+		clock = c.at
+		if got := tab.scratchStatusNow(c.meeting); got != c.want {
+			t.Errorf("%s at %s: %s, want %s", c.meeting, c.at.Format("15:04"), got, c.want)
+		}
 	}
 }
