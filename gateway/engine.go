@@ -389,6 +389,9 @@ func (g *Engine) fetchUpstream(ctx context.Context, u string) (*gwEntry, error) 
 // wait blocks until the limiter lets another request go out.
 func (g *Engine) wait(ctx context.Context) error {
 	gap := time.Second / time.Duration(max(g.up.RPS(), 1))
+	if iv, ok := g.up.(interface{ Interval() time.Duration }); ok && iv.Interval() > 0 {
+		gap = iv.Interval() // an upstream that allows fewer than one request a second says so as a gap
+	}
 	g.mu.Lock()
 	now := time.Now()
 	slot := g.nextSlot

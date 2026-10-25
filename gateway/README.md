@@ -77,6 +77,9 @@ A response also carries `x-data-fetched: 1` when this request made an upstream c
 | `GATEWAY_LISTING_SECONDS` | `20` | how long the day's meetings listing is reused |
 | `TIPS_FEED_URL` | none | the third-party tips feed (`tipsfeed.go`), e.g. `https://sra-digiapi.skyracing.cloud/ott-tips?server=c&legacy=0&asjson=true`. Served at `/tipsfeed/<its last path segment>` (`/tipsfeed/ott-tips`) whatever query a caller sends, to both kinds of key. Only a machine the feed allows (the NUC) can reach it |
 | `TIPS_FEED_SECONDS` | `30` | how long a copy of the feed is reused |
+| `DIGIAPI_URL` | none | Sky's Data-DigiAPI (`digiapi.go`), e.g. `https://sra-digiapi.skyracing.cloud`: no key, it answers by the caller's address. Served at `/digiapi/<path>` to a `full` key only, for its eleven paths and the parameters `date`, `locationCode` and `raceNumber`, nothing else |
+| `DIGIAPI_SECONDS` | `30` | how long a copy of an answer is reused |
+| `DIGIAPI_INTERVAL_SECONDS` | `5` | the least time between two calls to it (the API allows one every 5 seconds) |
 
 The gateway speaks plain HTTP. Put it behind the TLS front door (or a reverse proxy) for anything off a trusted network, and set `GATEWAY_PUBLIC_BASE` to its public address.
 

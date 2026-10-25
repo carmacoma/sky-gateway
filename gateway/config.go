@@ -23,6 +23,9 @@ type Config struct {
 	ListingTTL time.Duration // GATEWAY_LISTING_SECONDS: how long the day's meetings listing is reused
 	FeedURL    string        // TIPS_FEED_URL: the third-party tips feed (see tipsfeed.go); empty leaves it out
 	FeedTTL    time.Duration // TIPS_FEED_SECONDS: how long a copy of it is reused
+	DigiURL    string        // DIGIAPI_URL: Sky's Data-DigiAPI (see digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; empty leaves it out
+	DigiTTL    time.Duration // DIGIAPI_SECONDS: how long a copy of an answer is reused
+	DigiGap    time.Duration // DIGIAPI_INTERVAL_SECONDS: the least time between two calls to it (the API allows one every 5 s)
 }
 
 func loadConfig() (Config, error) {
@@ -39,9 +42,15 @@ func loadConfig() (Config, error) {
 		ListingTTL: time.Duration(envInt("GATEWAY_LISTING_SECONDS", 20)) * time.Second,
 		FeedURL:    env("TIPS_FEED_URL", ""),
 		FeedTTL:    time.Duration(envInt("TIPS_FEED_SECONDS", 30)) * time.Second,
+		DigiURL:    env("DIGIAPI_URL", ""),
+		DigiTTL:    time.Duration(envInt("DIGIAPI_SECONDS", 30)) * time.Second,
+		DigiGap:    time.Duration(envInt("DIGIAPI_INTERVAL_SECONDS", 5)) * time.Second,
 	}
 	if c.FeedURL != "" && newFeedUpstream(c.FeedURL, c.FeedTTL, 1) == nil {
 		return c, fmt.Errorf("TIPS_FEED_URL %q is not an http(s) address with a path", c.FeedURL)
+	}
+	if c.DigiURL != "" && newDigiUpstream(c.DigiURL, c.DigiTTL, c.DigiGap) == nil {
+		return c, fmt.Errorf("DIGIAPI_URL %q is not an http(s) address", c.DigiURL)
 	}
 	clients, err := parseClients(env("GATEWAY_CLIENTS", ""), env("GATEWAY_KEY", ""))
 	c.Clients = clients
