@@ -57,3 +57,7 @@ The gateway answers from its copy and refreshes in the background (the tips feed
       docker compose --profile sim up --build
 
 The gateway and the server then run against the simulator and need no internet. It replays `server/fixtures/live`; to replay a crawl, put the file in `server/fixtures/` and add `SIM_DATA_NAME=<its name>`. `SIM_TIPS_MEETINGS` and `SIM_REPLAY` are passed on. The controls are at `http://localhost:8095/__sim/`. Not tried with Docker (none where it was written): the image's build steps were run by hand and the compose file parsed.
+
+## Race form
+
+The graphics server's mounting yard cards ask for a whole field's form at `.../races/N/form`. No crawl has recorded it yet (the default crawl skips `/form/`), so the TAB fake builds the answer from the race's runners (`sim/form.go`): weight, `last20Starts` and the `startSummaries` the server reads (`overall`, `distance`, `track`, `classSame`, `secondUp`, `heavy`), seeded by the race and runner so it never changes, marked `_fake`. A recording of the path takes its place, and `SIM_GENERATE=false` turns it off. The real shape is a guess from what `server/form.go` reads until a crawl with form is recorded.
