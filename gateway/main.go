@@ -24,8 +24,8 @@ func main() {
 
 	hub := NewHub(cfg.Clients, cfg.PublicBase, cfg.CacheOnly)
 
-	// An upstream is added here with its own folder in the cache, its engine and a sweep of its files (see upstream.go): TAB, and the
-	// third-party tips feed when TIPS_FEED_URL is set.
+	// An upstream is added here with its own folder in the cache, its engine and a sweep of its files (see upstream.go): TAB, the
+	// third-party tips feed when TIPS_FEED_URL is set, and the Data-DigiAPI when DIGIAPI_URL is.
 	add := func(up Upstream) {
 		store := &fileStore{dir: filepath.Join(cfg.DataDir, up.Name())}
 		eng := NewEngine(up, store)
@@ -48,6 +48,11 @@ func main() {
 	if f := newFeedUpstream(cfg.FeedURL, cfg.FeedTTL, 1); f != nil {
 		add(f)
 		feed = fmt.Sprintf(", %s=%s%s (every %s at most)", f.Name(), f.target.Host, f.path, cfg.FeedTTL)
+	}
+
+	if d := newDigiUpstream(cfg.DigiURL, cfg.DigiTTL, cfg.DigiGap); d != nil {
+		add(d)
+		feed += fmt.Sprintf(", %s=%s (one call every %s)", d.Name(), d.base.Host, cfg.DigiGap)
 	}
 
 	mode := "live"
