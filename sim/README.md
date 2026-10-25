@@ -56,7 +56,7 @@ The gateway answers from its copy and refreshes in the background (the tips feed
     TAB_API_ROOT=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL=http://sim:8095/ott-tips FIXTURE_FILE= \
       docker compose --profile sim up --build
 
-The gateway and the server then run against the simulator and need no internet. It replays `server/fixtures/live`; to replay a crawl, put the file in `server/fixtures/` and add `SIM_DATA_NAME=<its name>`. `SIM_TIPS_MEETINGS` and `SIM_REPLAY` are passed on. The controls are at `http://localhost:8095/__sim/`. Not tried with Docker (none where it was written): the image's build steps were run by hand and the compose file parsed.
+The gateway and the server then run against the simulator and need no internet. It replays `server/fixtures/live`; to replay a crawl, put the file in `server/fixtures/` and add `SIM_DATA_NAME=<its name>`; for several crawls of one day, give the names separated by commas, the latest last (`SIM_DATA_NAME=a.jsonl.gz,b.jsonl.gz`), and the simulator reads them from the same folder (`SIM_DATA_ROOT`, set to `/fixtures` by the compose file; a name that is an absolute path is left alone). `SIM_TIPS_MEETINGS` and `SIM_REPLAY` are passed on. The controls are at `http://localhost:8095/__sim/`. Not tried with Docker (none where it was written): the image's build steps were run by hand and the compose file parsed.
 
 ## Race form
 

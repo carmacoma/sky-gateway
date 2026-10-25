@@ -8,7 +8,7 @@
 // The fakes share one world (world.go): a clock, failure switches and a scripted timeline, controlled under /__sim/ (control.go).
 //
 // Settings (environment): LISTEN (:8095), SIM_PUBLIC_BASE (http://localhost:8095: what links in answers point at), SIM_DATA (the TAB recording,
-// ../server/fixtures/live; or one crawl file, or several of one day separated by commas, which give the tote more prices to replay: tote.go), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE, SIM_SHIFT and SIM_REPLAY (true: see tab.go),
+// ../server/fixtures/live; or one crawl file, or several of one day separated by commas, which give the tote more prices to replay: tote.go), SIM_DATA_ROOT (a folder the relative names in SIM_DATA are in; docker compose sets it), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE, SIM_SHIFT and SIM_REPLAY (true: see tab.go),
 // SIM_TIPS_MEETINGS (how many Australian meetings have tips, 6; 0 for all).
 package main
 
@@ -16,7 +16,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	_ "time/tzdata" // Australia/Sydney, for a container with no zone files
 )
 
@@ -37,6 +39,23 @@ func newRouter(w *World, tab *tabAPI, tips *tipsFeedAPI) *router {
 	return &router{world: w, apis: apis}
 }
 
+// resolveData is SIM_DATA with SIM_DATA_ROOT put in front of every name in it that is not an absolute path. SIM_DATA is a recording, a crawl file or several
+// crawl files separated by commas; the root lets docker compose give just the names (SIM_DATA_NAME=a.jsonl.gz,b.jsonl.gz) for files mounted in one folder.
+func resolveData(spec, root string) string {
+	if root == "" {
+		return spec
+	}
+	parts := strings.Split(spec, ",")
+	for i, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" && !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+		parts[i] = p
+	}
+	return strings.Join(parts, ",")
+}
+
 func envInt(k string, def int) int {
 	if v, err := strconv.Atoi(os.Getenv(k)); err == nil {
 		return v
@@ -47,7 +66,7 @@ func envInt(k string, def int) int {
 func main() {
 	listen := env("LISTEN", ":8095")
 	w := NewWorld()
-	tab := newTab(w.Now, env("SIM_PUBLIC_BASE", "http://localhost:8095"), env("SIM_DATA", "../server/fixtures/live"), env("SIM_FIXTURES", "../server/fixtures"),
+	tab := newTab(w.Now, env("SIM_PUBLIC_BASE", "http://localhost:8095"), resolveData(env("SIM_DATA", "../server/fixtures/live"), os.Getenv("SIM_DATA_ROOT")), env("SIM_FIXTURES", "../server/fixtures"),
 		env("SIM_GENERATE", "true") != "false", env("SIM_SHIFT", "true") != "false", env("SIM_REPLAY", "true") != "false")
 	tips := newTipsFeed(tab, envInt("SIM_TIPS_MEETINGS", 6))
 	rt := newRouter(w, tab, tips)
