@@ -79,7 +79,7 @@ A response also carries `x-data-fetched: 1` when this request made an upstream c
 | `TIPS_FEED_SECONDS` | `30` | how long a copy of the feed is reused |
 | `DIGIAPI_URL` | none | Sky's Data-DigiAPI (`digiapi.go`), e.g. `https://data-digiapi.skyracing.cloud`: no key, it answers by the caller's address. Served at `/digiapi/<path>` to a `full` key only, for its eleven paths and the parameters `date`, `locationCode` and `raceNumber`, nothing else |
 | `DIGIAPI_SECONDS` | `30` | how long a copy of an answer is reused |
-| `DIGIAPI_INTERVAL_SECONDS` | `5` | the least time between two calls to it (the API allows one every 5 seconds) |
+| `DIGIAPI_INTERVAL_MS` | `5000` | the least time between two calls to it, in milliseconds. The API allowed one every 5 seconds at first; for today's crawl Brendan has permission for five a second (`200`) |
 
 The gateway speaks plain HTTP. Put it behind the TLS front door (or a reverse proxy) for anything off a trusted network, and set `GATEWAY_PUBLIC_BASE` to its public address.
 
