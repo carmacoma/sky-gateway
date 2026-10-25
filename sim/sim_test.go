@@ -395,3 +395,18 @@ func TestReplayDriftsPlaceAndExoticPricesBetweenCrawls(t *testing.T) {
 		t.Errorf("exotic prices: %v", got)
 	}
 }
+
+// SIM_DATA may be several crawl files; with SIM_DATA_ROOT the names in it are relative to that folder (docker compose gives names only).
+func TestResolveDataPutsTheRootInFrontOfRelativeNames(t *testing.T) {
+	for _, c := range []struct{ spec, root, want string }{
+		{"live", "", "live"},
+		{"live", "/fixtures", "/fixtures/live"},
+		{"a.jsonl.gz,b.jsonl.gz", "/fixtures", "/fixtures/a.jsonl.gz,/fixtures/b.jsonl.gz"},
+		{"a.jsonl.gz, /elsewhere/b.jsonl.gz", "/fixtures", "/fixtures/a.jsonl.gz,/elsewhere/b.jsonl.gz"},
+		{"../server/fixtures/live", "", "../server/fixtures/live"},
+	} {
+		if got := resolveData(c.spec, c.root); got != c.want {
+			t.Errorf("resolveData(%q, %q) = %q, want %q", c.spec, c.root, got, c.want)
+		}
+	}
+}
