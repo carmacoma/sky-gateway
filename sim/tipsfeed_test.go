@@ -215,3 +215,44 @@ func TestAutoScratchStatusFollowsTheCutoff(t *testing.T) {
 		}
 	}
 }
+
+// A race's whole-field form is built from its runners when the recording has none, and the graphics server's own reader (parseForm in
+// server/form.go) takes this shape: every runner once, the same answer every time.
+func TestTheRaceFormIsBuiltFromTheRunners(t *testing.T) {
+	_, tab, h := testSim(t)
+	path := "/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/RAN/races/1/form?jurisdiction=NSW"
+	if rec := do(h, "GET", path, ""); rec.Code != 404 {
+		t.Fatalf("with SIM_GENERATE=false nothing is made up: %d", rec.Code)
+	}
+	tab.generate = true
+	rec := do(h, "GET", path, "")
+	var got struct {
+		Form []struct {
+			Number int     `json:"runnerNumber"`
+			Weight float64 `json:"handicapWeight"`
+			Last   string  `json:"last20Starts"`
+			Starts struct {
+				Summaries map[string]struct {
+					Starts   int `json:"numberOfStarts"`
+					Wins     int `json:"numberOfWins"`
+					Placings int `json:"numberOfPlacings"`
+				} `json:"startSummaries"`
+			} `json:"runnerStarts"`
+		} `json:"form"`
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || len(got.Form) != 8 {
+		t.Fatalf("form: %d %s", rec.Code, rec.Body)
+	}
+	for i, f := range got.Form {
+		o := f.Starts.Summaries["overall"]
+		if f.Number != i+1 || f.Weight < 50 || f.Weight >= 60 || o.Starts < 1 || o.Wins > o.Starts || o.Placings > o.Starts {
+			t.Errorf("a runner's form is odd: %+v", f)
+		}
+	}
+	if again := do(h, "GET", path, ""); again.Body.String() != rec.Body.String() {
+		t.Error("the form changed between two asks")
+	}
+	if rec := do(h, "GET", "/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/NOPE/races/1/form?jurisdiction=NSW", ""); rec.Code != 404 {
+		t.Errorf("a race with no detail has no form: %d", rec.Code)
+	}
+}

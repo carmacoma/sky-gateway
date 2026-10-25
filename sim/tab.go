@@ -273,6 +273,9 @@ func (s *tabAPI) respond(escapedPath, rawQuery string) ([]byte, int) {
 		body, ok = s.made(path)
 	}
 	if !ok {
+		if out, ok := s.raceForm(path); ok { // not processed: it has no times, statuses or links
+			return out, http.StatusOK
+		}
 		return nil, http.StatusNotFound
 	}
 	out, err := s.process(body, path)
