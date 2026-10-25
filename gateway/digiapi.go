@@ -31,7 +31,7 @@ func newDigiUpstream(raw string, ttl, interval time.Duration) *digiUpstream {
 }
 
 var (
-	digiPath = regexp.MustCompile(`^/(meetings|races|racedetails|racerunners|racetips|raceresults|exoticresults|racepools|rundown|races-schedule-by-channel|tab-odd-runners-market-order)$`)
+	digiPath = regexp.MustCompile(`^/(meetings|races|racedetails|racerunners|racetips|raceresults|exoticresults|racepools|rundown|getliverundown|races-schedule-by-channel|tab-odd-runners-market-order)$`)
 	// digiParams are the query parameters it passes on, each checked: the day, the state (tabState: whose card; trackState: where the track is), which of
 	// Sky's servers to ask (server: a, c...), the venue (Sky's code), the race, and the racing type (R, T, G) that the runner, detail and pool answers want.
 	digiParams = []struct {
@@ -45,6 +45,17 @@ var (
 		{"server", regexp.MustCompile(`^[a-z]$`)},
 		{"tabState", regexp.MustCompile(`^[A-Za-z]{2,3}$`)},
 		{"trackState", regexp.MustCompile(`^[A-Za-z]{2,3}$`)},
+		// The broadcast side: the rundown's window in minutes around now, the channel and its Jupiter id (the JupiterID the race details carry), and the
+		// odds market's racing type as a word ("greyhound").
+		{"before", regexp.MustCompile(`^\d{1,4}$`)},
+		{"after", regexp.MustCompile(`^\d{1,4}$`)},
+		{"jupiterId", regexp.MustCompile(`^\d{1,4}$`)},
+		{"channelName", regexp.MustCompile(`^[A-Za-z0-9_-]{1,20}$`)},
+		{"channelName1", regexp.MustCompile(`^[A-Za-z0-9_-]{1,20}$`)},
+		{"channelName2", regexp.MustCompile(`^[A-Za-z0-9_-]{1,20}$`)},
+		{"includeBothChannels", regexp.MustCompile(`^(true|false)$`)},
+		{"trackcode", regexp.MustCompile(`^[A-Za-z0-9]{1,12}$`)},
+		{"raceType", regexp.MustCompile(`^[a-z]{1,12}$`)},
 	}
 )
 

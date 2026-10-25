@@ -18,6 +18,14 @@ func TestDigiUpstreamResolvesOnlyWhatItAllows(t *testing.T) {
 	if !ok || cacheOnly || u != "https://digi.example/racerunners?date=2026-10-26&locationCode=KEG&raceNumber=3&racingType=R&server=a&tabState=NSW&trackState=NSW" {
 		t.Errorf("full: %q %v %v (other parameters are dropped, the rest in a fixed order)", u, cacheOnly, ok)
 	}
+	u, _, ok = d.Resolve("/getliverundown", "jupiterId=63&date=2026-10-26&channelName1=sky&includeBothChannels=false&server=a", ScopeFull, time.Now())
+	if !ok || u != "https://digi.example/getliverundown?channelName1=sky&date=2026-10-26&includeBothChannels=false&jupiterId=63&server=a" {
+		t.Errorf("live rundown: %q %v", u, ok)
+	}
+	u, _, ok = d.Resolve("/rundown", "before=20&after=20&date=2026-10-26&tabState=NSW&server=a", ScopeFull, time.Now())
+	if !ok || u != "https://digi.example/rundown?after=20&before=20&date=2026-10-26&server=a&tabState=NSW" {
+		t.Errorf("rundown: %q %v", u, ok)
+	}
 	if _, _, ok := d.Resolve("/meetings", "date=2026-10-26", ScopeRead, time.Now()); ok {
 		t.Error("a reader should not be served")
 	}
@@ -26,7 +34,7 @@ func TestDigiUpstreamResolvesOnlyWhatItAllows(t *testing.T) {
 			t.Errorf("%q should not be served", p)
 		}
 	}
-	for _, q := range []string{"date=tomorrow", "date=2026-10-26&locationCode=a/b", "raceNumber=100", "locationCode=%00", "server=ab", "server=1", "racingType=r", "tabState=N", "trackState=NSW1"} {
+	for _, q := range []string{"date=tomorrow", "date=2026-10-26&locationCode=a/b", "raceNumber=100", "locationCode=%00", "server=ab", "server=1", "before=abc", "jupiterId=63;x", "channelName=a/b", "includeBothChannels=yes", "raceType=Greyhound", "racingType=r", "tabState=N", "trackState=NSW1"} {
 		if _, _, ok := d.Resolve("/races", q, ScopeFull, time.Now()); ok {
 			t.Errorf("query %q should be refused", q)
 		}
