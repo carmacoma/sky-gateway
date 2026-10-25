@@ -557,3 +557,17 @@ func TestFormIsNotRefetchedAfterTheDefaultTTL(t *testing.T) {
 		t.Fatalf("3 reads past the default time to live made %d TAB requests, want 1", n)
 	}
 }
+
+// A caller that hangs up mid-request is not the API failing: enough of them must not open the breaker.
+func TestGatewayBreakerIgnoresCallersWhoGaveUp(t *testing.T) {
+	f := newFakeTAB(t)
+	g := testGateway(t, f)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := 0; i < gwBreakAfter+2; i++ {
+		g.Get(ctx, fmt.Sprintf("%s%s/meetings/R/V%d/races/1", tabOf(g).root, today(), i), 0, false)
+	}
+	if g.Status().Paused {
+		t.Fatal("the breaker opened because callers gave up")
+	}
+}

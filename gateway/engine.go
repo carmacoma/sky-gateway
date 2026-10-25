@@ -312,6 +312,8 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 		// The upstream answered for this URL alone (e.g. "should be NSW, VIC, ..." for a link without a jurisdiction, or 401 for a page
 		// that needs a login). That is no sign it is unwell, so the breaker is left alone and the answer is remembered.
 		g.rejected[key] = rejection{at: time.Now(), err: se}
+	case ctx.Err() != nil && errors.Is(err, context.Canceled):
+		// The caller gave up (the server stopped asking, e.g. when a controller changed day); the API did nothing wrong, so the breaker is left alone.
 	default:
 		g.noteFailure(err)
 	}
