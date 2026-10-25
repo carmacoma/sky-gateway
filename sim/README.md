@@ -61,3 +61,7 @@ The gateway and the server then run against the simulator and need no internet. 
 ## Race form
 
 The graphics server's mounting yard cards ask for a whole field's form at `.../races/N/form`. The 2026-10-25 TAB crawls recorded it for every race (521 races, about 5,100 runners, each with weight, `last20Starts`, `formComment` and `runnerStarts.startSummaries`), so a crawl replays it as it was. For a race the recording lacks (a made-up race) the fake builds an answer of the same shape from the race's runners (`sim/form.go`), seeded by race and runner so it never changes, marked `_fake`. `SIM_GENERATE=false` turns that off.
+
+## Prices in replay
+
+In replay mode a race's fixed win prices follow the clock. Each runner's `returnHistory` has every price with its time, so `fixedOdds.returnWin` is the latest price at or before the world's now, and the history and `flucs` lose what came after. A race opens at its early prices and drifts to the ones it jumped at, as the real one did. A runner with no history keeps the recorded price. The tote prices (`parimutuel`) are not replayed.
