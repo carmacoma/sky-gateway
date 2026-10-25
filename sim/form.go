@@ -11,10 +11,11 @@ import (
 )
 
 // The race form: the graphics server's mounting yard cards ask for a whole field's form at .../races/N/form (the race detail gives only the
-// per-runner links, .../form/<runner number>; the server drops the number, see raceFormURL in server/form.go). The crawls so far skipped the form
-// pages, so the real answer's shape is known only from what the server reads (parseForm): {"form":[{"runnerNumber","handicapWeight","last20Starts",
-// "runnerStarts":{"startSummaries":{"overall","distance","track","classSame","secondUp","heavy"}}}]}. Until a crawl with form is recorded, the fake
-// builds the answer from the race's runners, the same every time (marked _fake, like a made-up race). A recording of the path wins over it.
+// per-runner links, .../form/<runner number>; the server drops the number, see raceFormURL in server/form.go). The 2026-10-25 crawls recorded the
+// real answers (521 races, every field with its runners): {"form":[{"runnerNumber","runnerName","last20Starts","handicapWeight","daysSinceLastRun",
+// "formComment","runnerStarts":{"startSummaries":{"overall","track","distance","firstUp","secondUp","trackDistance",...}},...}]}, so a recorded race
+// replays as it was. This builds the same shape, with the fields the displays and parseForm use, for a race the recording lacks (a made-up race), the
+// same every time and marked _fake.
 
 var raceFormPath = regexp.MustCompile(`^(.*/meetings/[A-Za-z]/[^/]+/races/[^/]+)/form$`)
 
@@ -67,15 +68,17 @@ func fakeRunnerForm(race string, runner int) map[string]any {
 	}
 	career := 1 + rng.Intn(30)
 	sums := map[string]startSummary{"overall": summary(career)}
-	for _, k := range []string{"distance", "track", "classSame", "secondUp", "heavy"} {
+	for _, k := range []string{"distance", "track", "classSame", "firstUp", "secondUp", "trackDistance", "heavy"} {
 		if rng.Intn(3) > 0 { // a runner often has no record at a distance, a track or on a heavy track
 			sums[k] = summary(1 + rng.Intn(career))
 		}
 	}
 	return map[string]any{
-		"runnerNumber":   runner,
-		"handicapWeight": 50 + float64(rng.Intn(100))/10,
-		"last20Starts":   string(last),
-		"runnerStarts":   map[string]any{"startSummaries": sums},
+		"runnerNumber":     runner,
+		"runnerName":       fmt.Sprintf("MADE-UP RUNNER %d", runner),
+		"handicapWeight":   50 + float64(rng.Intn(100))/10,
+		"last20Starts":     string(last),
+		"daysSinceLastRun": 7 + rng.Intn(60),
+		"runnerStarts":     map[string]any{"startSummaries": sums},
 	}
 }
