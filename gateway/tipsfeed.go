@@ -7,7 +7,7 @@ import (
 )
 
 // feedUpstream is the third-party tips feed the Tips Portal imports (see the portal's docs/FEED.md): one fixed address, e.g.
-// https://sra-digiapi.skyracing.cloud/ott-tips?server=c&legacy=0&asjson=true, which only the machine the gateway runs on can reach. The gateway
+// https://sra-digiapi.skyracing.cloud/ott-tips?server=a&legacy=0&asjson=true, which only the machine the gateway runs on can reach. The gateway
 // serves it at /tipsfeed/<the address's last path segment> whatever query a caller sends, so nothing can ask the feed anything else, and the
 // portal and any other reader share one copy, one rate limit and one breaker.
 type feedUpstream struct {

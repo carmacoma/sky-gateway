@@ -14,8 +14,8 @@ func TestDigiUpstreamResolvesOnlyWhatItAllows(t *testing.T) {
 	if d == nil || d.Name() != "digiapi" || d.Interval() != 5*time.Second {
 		t.Fatalf("upstream %+v", d)
 	}
-	u, cacheOnly, ok := d.Resolve("/racetips", "raceNumber=3&evil=1&date=2026-10-26&locationCode=KEG", ScopeFull, time.Now())
-	if !ok || cacheOnly || u != "https://digi.example/racetips?date=2026-10-26&locationCode=KEG&raceNumber=3" {
+	u, cacheOnly, ok := d.Resolve("/racerunners", "server=a&raceNumber=3&evil=1&tabState=NSW&date=2026-10-26&locationCode=KEG&racingType=R&trackState=NSW", ScopeFull, time.Now())
+	if !ok || cacheOnly || u != "https://digi.example/racerunners?date=2026-10-26&locationCode=KEG&raceNumber=3&racingType=R&server=a&tabState=NSW&trackState=NSW" {
 		t.Errorf("full: %q %v %v (other parameters are dropped, the rest in a fixed order)", u, cacheOnly, ok)
 	}
 	if _, _, ok := d.Resolve("/meetings", "date=2026-10-26", ScopeRead, time.Now()); ok {
@@ -26,7 +26,7 @@ func TestDigiUpstreamResolvesOnlyWhatItAllows(t *testing.T) {
 			t.Errorf("%q should not be served", p)
 		}
 	}
-	for _, q := range []string{"date=tomorrow", "date=2026-10-26&locationCode=a/b", "raceNumber=100", "locationCode=%00"} {
+	for _, q := range []string{"date=tomorrow", "date=2026-10-26&locationCode=a/b", "raceNumber=100", "locationCode=%00", "server=ab", "server=1", "racingType=r", "tabState=N", "trackState=NSW1"} {
 		if _, _, ok := d.Resolve("/races", q, ScopeFull, time.Now()); ok {
 			t.Errorf("query %q should be refused", q)
 		}

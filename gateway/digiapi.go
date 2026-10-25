@@ -12,8 +12,8 @@ import (
 // on. It has no key: it answers by the caller's address (the NUC's VLAN), and it allows one call every five seconds, so the gateway is its only caller
 // and spaces its requests out by Interval, not the whole-number RPS the other upstreams use.
 //
-// Only the full scope may ask (the Tips Portal has no use for it), only for the paths below, and only with the three parameters the API takes
-// (date, locationCode, raceNumber), so nothing can ask it anything else.
+// Only the full scope may ask (the Tips Portal has no use for it), only for the paths below, and only with the parameters the API takes (see digiParams;
+// the portal's scripts/digiapi-crawl.mjs is where they were found out), so nothing can ask it anything else.
 type digiUpstream struct {
 	base     *url.URL
 	ttl      time.Duration
@@ -32,9 +32,20 @@ func newDigiUpstream(raw string, ttl, interval time.Duration) *digiUpstream {
 
 var (
 	digiPath = regexp.MustCompile(`^/(meetings|races|racedetails|racerunners|racetips|raceresults|exoticresults|racepools|rundown|races-schedule-by-channel|tab-odd-runners-market-order)$`)
-	digiDate = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
-	digiCode = regexp.MustCompile(`^[A-Za-z0-9]{1,12}$`)
-	digiRace = regexp.MustCompile(`^\d{1,2}$`)
+	// digiParams are the query parameters it passes on, each checked: the day, the state (tabState: whose card; trackState: where the track is), which of
+	// Sky's servers to ask (server: a, c...), the venue (Sky's code), the race, and the racing type (R, T, G) that the runner, detail and pool answers want.
+	digiParams = []struct {
+		name string
+		re   *regexp.Regexp
+	}{
+		{"date", regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)},
+		{"locationCode", regexp.MustCompile(`^[A-Za-z0-9]{1,12}$`)},
+		{"raceNumber", regexp.MustCompile(`^\d{1,2}$`)},
+		{"racingType", regexp.MustCompile(`^[A-Z]$`)},
+		{"server", regexp.MustCompile(`^[a-z]$`)},
+		{"tabState", regexp.MustCompile(`^[A-Za-z]{2,3}$`)},
+		{"trackState", regexp.MustCompile(`^[A-Za-z]{2,3}$`)},
+	}
 )
 
 func (d *digiUpstream) Name() string                                { return "digiapi" }
@@ -56,10 +67,7 @@ func (d *digiUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) 
 		return "", false, false
 	}
 	var keep []string
-	for _, k := range []struct {
-		name string
-		re   *regexp.Regexp
-	}{{"date", digiDate}, {"locationCode", digiCode}, {"raceNumber", digiRace}} {
+	for _, k := range digiParams {
 		if v := in.Get(k.name); v != "" {
 			if !k.re.MatchString(v) {
 				return "", false, false
