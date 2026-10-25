@@ -895,4 +895,51 @@ func replayRace(v any, now time.Time) {
 	default:
 		r["raceStatus"] = "Paying"
 	}
+	replayPrices(r, now)
+}
+
+// replayPrices puts each runner's fixed win price back to what it was at now, from the runner's own price history (returnHistory, with the time
+// of each price): the price is the latest one at or before now, and the history and the flucs lose what came after, so a recorded race opens at
+// its early prices and drifts to the ones it jumped at. A runner with no history, or none yet by now, keeps the recorded price.
+// (2026-10-25 crawls: 60% of runners in open races changed price in four hours, 66% in the last quarter hour before the jump.)
+func replayPrices(race map[string]any, now time.Time) {
+	runners, _ := race["runners"].([]any)
+	for _, x := range runners {
+		r, _ := x.(map[string]any)
+		fo, _ := r["fixedOdds"].(map[string]any)
+		if fo == nil {
+			continue
+		}
+		hist, _ := fo["returnHistory"].([]any)
+		var best map[string]any
+		var bestAt time.Time
+		kept := make([]any, 0, len(hist))
+		for _, h := range hist {
+			e, _ := h.(map[string]any)
+			at, err := time.Parse(time.RFC3339Nano, fmt.Sprint(e["returnWinTime"]))
+			if e == nil || err != nil || at.After(now) {
+				continue
+			}
+			kept = append(kept, h)
+			if best == nil || at.After(bestAt) {
+				best, bestAt = e, at
+			}
+		}
+		if best == nil {
+			continue
+		}
+		fo["returnWin"], fo["returnWinTime"] = best["returnWin"], best["returnWinTime"]
+		fo["returnHistory"] = kept
+		if flucs, ok := fo["flucs"].([]any); ok {
+			var f []any
+			for _, h := range flucs {
+				if e, _ := h.(map[string]any); e != nil {
+					if at, err := time.Parse(time.RFC3339Nano, fmt.Sprint(e["returnWinTime"])); err == nil && !at.After(now) {
+						f = append(f, h)
+					}
+				}
+			}
+			fo["flucs"] = f
+		}
+	}
 }

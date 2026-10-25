@@ -267,3 +267,43 @@ func TestReplayPlaysAFinishedDayOutByTheClock(t *testing.T) {
 		t.Errorf("an event should win over the replay: %s", got)
 	}
 }
+
+// A replayed race shows the price each runner had at the world's now, from its own history: early prices first, the jump price at the end, and a
+// runner with no history keeps the recorded one.
+func TestReplayPutsBackThePricesOfTheTime(t *testing.T) {
+	start := "2026-10-25T05:00:00.000Z"
+	race := func() map[string]any {
+		var d map[string]any
+		body := `{"raceStartTime":"` + start + `","raceStatus":"Paying","runners":[
+			{"runnerNumber":1,"fixedOdds":{"returnWin":4,"returnWinTime":"2026-10-25T04:55:00.000Z","returnHistory":[
+				{"returnWin":4,"returnWinTime":"2026-10-25T04:55:00.000Z"},{"returnWin":5,"returnWinTime":"2026-10-25T03:00:00.000Z"},{"returnWin":6,"returnWinTime":"2026-10-25T01:00:00.000Z"}],
+				"flucs":[{"returnWin":5,"returnWinTime":"2026-10-25T03:00:00.000Z"},{"returnWin":6,"returnWinTime":"2026-10-25T01:00:00.000Z"}]}},
+			{"runnerNumber":2,"fixedOdds":{"returnWin":9}}]}`
+		if err := json.Unmarshal([]byte(body), &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	price := func(at string, runner int) (any, int, int) {
+		d := race()
+		now, _ := time.Parse(time.RFC3339, at)
+		applyReplay(d, now)
+		fo := d["runners"].([]any)[runner-1].(map[string]any)["fixedOdds"].(map[string]any)
+		h, _ := fo["returnHistory"].([]any)
+		f, _ := fo["flucs"].([]any)
+		return fo["returnWin"], len(h), len(f)
+	}
+	for _, c := range []struct {
+		at          string
+		win         float64
+		hist, flucs int
+	}{{"2026-10-25T02:00:00Z", 6, 1, 1}, {"2026-10-25T03:30:00Z", 5, 2, 2}, {"2026-10-25T04:56:00Z", 4, 3, 2}} {
+		win, hist, flucs := price(c.at, 1)
+		if f, _ := win.(float64); f != c.win || hist != c.hist || flucs != c.flucs {
+			t.Errorf("at %s: price %v, %d history, %d flucs; want %v, %d, %d", c.at, win, hist, flucs, c.win, c.hist, c.flucs)
+		}
+	}
+	if win, _, _ := price("2026-10-25T02:00:00Z", 2); win != float64(9) {
+		t.Errorf("a runner with no history keeps its price: %v", win)
+	}
+}
