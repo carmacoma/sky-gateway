@@ -410,3 +410,13 @@ func TestResolveDataPutsTheRootInFrontOfRelativeNames(t *testing.T) {
 		}
 	}
 }
+
+// Crawls of two days (SIM_DAY names the first): a later crawl's dates list says its own day is today, and must not replace the presented day's.
+func TestTodayIsPicksTheDatesListOfThePresentedDay(t *testing.T) {
+	list := func(today string) []byte {
+		return []byte(`{"dates":[{"meetingDate":"` + today + `","dateName":"today"},{"meetingDate":"2099-01-01","dateName":"tomorrow"}]}`)
+	}
+	if !todayIs(list("2026-10-25"), "2026-10-25") || todayIs(list("2026-10-26"), "2026-10-25") || !todayIs(list("2026-10-26"), "") {
+		t.Error("todayIs does not follow the day asked for")
+	}
+}

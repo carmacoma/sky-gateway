@@ -70,6 +70,9 @@ type tabAPI struct {
 	approx      map[string][]approxSnap        // pool approximates path -> the pool as each crawl saw it (see place.go)
 }
 
+// presentDay is SIM_DAY: the date the simulator presents as today when it is set and the recording has that day (see latestMeetingsPath).
+var presentDay string
+
 func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift, replay bool) *tabAPI {
 	s := &tabAPI{replay: replay, now: now, base: strings.TrimRight(base, "/"), generate: generate, origins: map[string]bool{realHost: true}, byKey: map[string][]byte{}, byPath: map[string][]byte{}, status: map[string]string{}, scratch: map[string]map[int]string{}, names: map[string]map[int]string{}}
 	s.load(dataDir, fixturesDir)
@@ -304,6 +307,9 @@ func (s *tabAPI) load(dataDir, fixturesDir string) {
 	for _, e := range entries {
 		path, query := splitURL(e.URL)
 		path = strings.TrimPrefix(path, "/tab") // a crawl made through the gateway has /tab/v1/... paths
+		if p := strings.TrimRight(path, "/"); p == apiPath && !todayIs(e.Body, presentDay) && s.byKey[key(path, query)] != nil {
+			continue // the dates list of a later day's crawl would make that day today: keep the one from the presented day
+		}
 		s.add(path, query, e.Body)
 		if racePath.MatchString(path) {
 			s.addTote(path, e.Body, e.SavedAt)
@@ -391,7 +397,15 @@ func (s *tabAPI) latestMeetings() []byte {
 // latestMeetingsPath is the meetings list of the day the simulator presents: the day in the recording with the most race details under a venue
 // code (ties: the later day). A crawl also holds the days to come, which have meetings lists (mostly fixed-odds only, with no venue codes) and
 // few or no race details; the real race day in it is the one the simulator wants. With no day that has races, the latest day there is.
+//
+// presentDay (SIM_DAY, a date) names the day outright. It is for a recording of two days that both have races (crawls of one day and of the next): which
+// one has more details is not a stable way to choose, and the day the replay plays out is the one with the most crawls.
 func (s *tabAPI) latestMeetingsPath() (string, []byte) {
+	if presentDay != "" {
+		if p := apiPath + "/" + presentDay + "/meetings"; s.byPath[p] != nil {
+			return p, s.byPath[p]
+		}
+	}
 	races := map[string]int{}
 	for path := range s.byPath {
 		if i := strings.Index(path, "/meetings/"); i > 0 && racePath.MatchString(path) {
@@ -962,4 +976,26 @@ func replayPrices(race map[string]any, now time.Time) {
 			fo["flucs"] = f
 		}
 	}
+}
+
+// todayIs is whether a dates list names day as today. With no day asked for, every list is.
+func todayIs(body []byte, day string) bool {
+	if day == "" {
+		return true
+	}
+	var d struct {
+		Dates []struct {
+			MeetingDate string `json:"meetingDate"`
+			DateName    string `json:"dateName"`
+		} `json:"dates"`
+	}
+	if json.Unmarshal(body, &d) != nil {
+		return true
+	}
+	for _, x := range d.Dates {
+		if x.DateName == "today" {
+			return x.MeetingDate == day
+		}
+	}
+	return true
 }
