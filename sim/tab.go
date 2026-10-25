@@ -65,6 +65,7 @@ type tabAPI struct {
 	replay      bool                          // play the recorded day out as if it were live: statuses follow the clock (see applyReplay)
 	madeCache   map[string][]byte             // made-up races by path
 	detailCache map[string]detailRunnersCache // race detail path -> its runners
+	tote        map[string]map[int]toteLine   // race detail path -> runner number -> tote win prices by time, from every crawl given (see tote.go)
 }
 
 func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift, replay bool) *tabAPI {
@@ -302,6 +303,9 @@ func (s *tabAPI) load(dataDir, fixturesDir string) {
 		path, query := splitURL(e.URL)
 		path = strings.TrimPrefix(path, "/tab") // a crawl made through the gateway has /tab/v1/... paths
 		s.add(path, query, e.Body)
+		if racePath.MatchString(path) {
+			s.addTote(path, e.Body, e.SavedAt)
+		}
 		if i := strings.Index(e.URL, "://"); i >= 0 {
 			rest := e.URL[i+3:]
 			tail := ""
@@ -531,6 +535,9 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	}
 	if s.replay {
 		applyReplay(v, s.now())
+		if top, _ := v.(map[string]any); top != nil && s.tote[path] != nil {
+			replayTote(top, s.now(), s.tote[path], s.shift)
+		}
 	}
 	if len(overrides) > 0 {
 		applyStatus(v, path, overrides)
@@ -931,7 +938,7 @@ func replayPrices(race map[string]any, now time.Time) {
 		fo["returnWin"], fo["returnWinTime"] = best["returnWin"], best["returnWinTime"]
 		fo["returnHistory"] = kept
 		if flucs, ok := fo["flucs"].([]any); ok {
-			var f []any
+			f := []any{}
 			for _, h := range flucs {
 				if e, _ := h.(map[string]any); e != nil {
 					if at, err := time.Parse(time.RFC3339Nano, fmt.Sprint(e["returnWinTime"])); err == nil && !at.After(now) {
