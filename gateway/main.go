@@ -52,7 +52,7 @@ func main() {
 
 	if d := newDigiUpstream(cfg.DigiURL, cfg.DigiTTL, cfg.DigiGap); d != nil {
 		add(d)
-		feed += fmt.Sprintf(", %s=%s (one call every %s)", d.Name(), d.base.Host, cfg.DigiGap)
+		feed += fmt.Sprintf(", %s=%s (one call every %s at most)", d.Name(), d.base.Host, cfg.DigiGap)
 	}
 
 	mode := "live"
