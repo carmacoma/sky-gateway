@@ -27,7 +27,8 @@ import (
 // checked-in fixtures.
 //
 // Events: race-status (params meeting R/RKE, race 2, status Closed) and scratch (params meeting, race, runner, and status Scratched or
-// LateScratched, the default): the runner appears in the meetings list's scratchings and is flagged in the race detail.
+// LateScratched, the default, or auto): the runner appears in the meetings list's scratchings and is flagged in the race detail. With auto the
+// status follows the cutoff rule below, from the world's clock and the meeting's state.
 
 const (
 	realHost = "https://api.beta.tab.com.au"
@@ -184,8 +185,11 @@ func (s *tabAPI) Apply(e Event) error {
 		if status == "" {
 			status = "LateScratched"
 		}
-		if strings.Count(meeting, "/") != 1 || race == "" || err != nil || (status != "Scratched" && status != "LateScratched") {
-			return fmt.Errorf("scratch needs params meeting (R/RKE), race, runner and optionally status (Scratched or LateScratched, default LateScratched)")
+		if strings.Count(meeting, "/") != 1 || race == "" || err != nil || (status != "Scratched" && status != "LateScratched" && status != "auto") {
+			return fmt.Errorf("scratch needs params meeting (R/RKE), race, runner and optionally status (Scratched, LateScratched or auto, default LateScratched)")
+		}
+		if status == "auto" {
+			status = s.scratchStatusNow(meeting)
 		}
 		k := meeting + "/" + race
 		name := s.runnerName(meeting, race, runner)
@@ -198,6 +202,42 @@ func (s *tabAPI) Apply(e Event) error {
 		return nil
 	}
 	return &unsupported{api: "tab", kind: e.Kind}
+}
+
+// lateCutoff is the time of day (Sydney clock) from which TAB calls a scratching late, for the thoroughbred meetings of a state. Brendan's rule:
+// 08:00 AEDT in NSW, QLD and VIC (the 2026-10-25 crawls show scratchings still plain "Scratched" at 07:56 and first late ones after 12:00 in
+// those states) and 08:00 AWST in WA, which is 11:00 AEDT (the crawls show WA scratchings plain at 10:47). The cutoffs of other states and of harness and greyhound meetings are not known yet, so those are never given one and auto
+// treats them as late, like the default does.
+var lateCutoff = map[string]time.Duration{"NSW": 8 * time.Hour, "QLD": 8 * time.Hour, "VIC": 8 * time.Hour, "WA": 11 * time.Hour}
+
+// scratchStatusNow is the status a scratching made now gets for a meeting ("R/RKE"): Scratched before the state's cutoff, LateScratched from it.
+func (s *tabAPI) scratchStatusNow(meeting string) string {
+	kind, venue, _ := strings.Cut(meeting, "/")
+	var list struct {
+		Meetings []struct {
+			Location string `json:"location"`
+			Type     string `json:"raceType"`
+			Venue    string `json:"venueMnemonic"`
+		} `json:"meetings"`
+	}
+	if json.Unmarshal(s.latestMeetings(), &list) != nil {
+		return "LateScratched"
+	}
+	for _, m := range list.Meetings {
+		if m.Venue != venue || m.Type != kind {
+			continue
+		}
+		cut, ok := lateCutoff[m.Location]
+		if !ok || kind != "R" {
+			return "LateScratched"
+		}
+		now := s.now().In(sydney)
+		if now.Sub(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, sydney)) < cut {
+			return "Scratched"
+		}
+		return "LateScratched"
+	}
+	return "LateScratched"
 }
 
 func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
