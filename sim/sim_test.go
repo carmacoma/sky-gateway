@@ -307,3 +307,42 @@ func TestReplayPutsBackThePricesOfTheTime(t *testing.T) {
 		t.Errorf("a runner with no history keeps its price: %v", win)
 	}
 }
+
+// Several crawls of a day give the tote a line of prices; replay puts back the latest one at or before now, with the latest four as marketMovers,
+// and leaves a scratched runner and a runner with no price yet as they were.
+func TestReplayPutsBackTheTotePrices(t *testing.T) {
+	tab := newTab(NewWorld().Now, "http://sim", t.TempDir(), t.TempDir(), false, false, true)
+	path := "/v1/tab-info-service/racing/dates/2026-10-25/meetings/R/AAA/races/1"
+	detail := func(win string, movers string) []byte {
+		return []byte(`{"runners":[{"runnerNumber":1,"parimutuel":{"returnWin":` + win + `,"bettingStatus":"Open","marketMovers":[` + movers + `]}},
+			{"runnerNumber":2,"parimutuel":{"returnWin":0,"bettingStatus":"Scratched","marketMovers":[{"returnWin":7,"returnWinTime":"2026-10-25T01:00:00.000Z"}]}}]}`)
+	}
+	tab.addTote(path, detail("5", `{"returnWin":5,"returnWinTime":"2026-10-25T02:00:00.000Z"},{"returnWin":6,"returnWinTime":"2026-10-25T01:00:00.000Z"}`), time.Date(2026, 10, 25, 2, 30, 0, 0, time.UTC))
+	tab.addTote(path, detail("3", `{"returnWin":4,"returnWinTime":"2026-10-25T03:00:00.000Z"},{"returnWin":5,"returnWinTime":"2026-10-25T02:00:00.000Z"}`), time.Date(2026, 10, 25, 4, 30, 0, 0, time.UTC))
+	at := func(now string) map[string]any {
+		var d map[string]any
+		json.Unmarshal(detail("9", `{"returnWin":9,"returnWinTime":"2026-10-25T09:00:00.000Z"}`), &d)
+		n, _ := time.Parse(time.RFC3339, now)
+		replayTote(d, n, tab.tote[path], 0)
+		return d["runners"].([]any)[0].(map[string]any)["parimutuel"].(map[string]any)
+	}
+	for _, c := range []struct {
+		now    string
+		win    float64
+		movers int
+	}{{"2026-10-25T01:30:00Z", 6, 1}, {"2026-10-25T02:10:00Z", 5, 2}, {"2026-10-25T02:40:00Z", 5, 3}, {"2026-10-25T03:30:00Z", 4, 4}, {"2026-10-25T05:00:00Z", 3, 4}} {
+		p := at(c.now)
+		if p["returnWin"] != c.win || len(p["marketMovers"].([]any)) != c.movers {
+			t.Errorf("at %s: %v with %d movers; want %v with %d", c.now, p["returnWin"], len(p["marketMovers"].([]any)), c.win, c.movers)
+		}
+	}
+	if p := at("2026-10-25T00:30:00Z"); p["returnWin"] != float64(6) || len(p["marketMovers"].([]any)) != 1 {
+		t.Errorf("before the first price the first one stands: %v", p["returnWin"])
+	}
+	var d map[string]any
+	json.Unmarshal(detail("9", ""), &d)
+	replayTote(d, time.Date(2026, 10, 25, 5, 0, 0, 0, time.UTC), tab.tote[path], 0)
+	if sc := d["runners"].([]any)[1].(map[string]any)["parimutuel"].(map[string]any); sc["returnWin"] != float64(0) {
+		t.Errorf("a scratched runner keeps its price: %v", sc["returnWin"])
+	}
+}

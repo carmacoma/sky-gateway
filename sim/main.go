@@ -8,7 +8,7 @@
 // The fakes share one world (world.go): a clock, failure switches and a scripted timeline, controlled under /__sim/ (control.go).
 //
 // Settings (environment): LISTEN (:8095), SIM_PUBLIC_BASE (http://localhost:8095: what links in answers point at), SIM_DATA (the TAB recording,
-// ../server/fixtures/live), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE, SIM_SHIFT and SIM_REPLAY (true: see tab.go),
+// ../server/fixtures/live; or one crawl file, or several of one day separated by commas, which give the tote more prices to replay: tote.go), SIM_FIXTURES (the checked-in TAB fixtures, ../server/fixtures), SIM_GENERATE, SIM_SHIFT and SIM_REPLAY (true: see tab.go),
 // SIM_TIPS_MEETINGS (how many Australian meetings have tips, 6; 0 for all).
 package main
 

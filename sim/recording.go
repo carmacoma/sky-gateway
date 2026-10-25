@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -32,6 +34,18 @@ func canonicalParts(escapedPath, rawQuery string) string {
 // readRecording reads every saved response in dir. A file instead of a folder is read as a crawl (scripts: `server crawl`, one JSON object per
 // line in gzip members: url, status, fetchedAt, body), so any crawl of the TAB API can drive the simulator.
 func readRecording(dir string) ([]recordedEntry, error) {
+	if strings.Contains(dir, ",") { // several crawls of one day: their answers in the order they were saved, so the latest of each wins
+		var out []recordedEntry
+		for _, f := range strings.Split(dir, ",") {
+			e, err := readRecording(strings.TrimSpace(f))
+			if err != nil {
+				return out, err
+			}
+			out = append(out, e...)
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].SavedAt.Before(out[j].SavedAt) })
+		return out, nil
+	}
 	if fi, err := os.Stat(dir); err == nil && !fi.IsDir() {
 		return readCrawl(dir)
 	}
