@@ -346,3 +346,52 @@ func TestReplayPutsBackTheTotePrices(t *testing.T) {
 		t.Errorf("a scratched runner keeps its price: %v", sc["returnWin"])
 	}
 }
+
+// Place and exotic prices have one value per crawl; replay works out the price in a straight line between the two crawls the clock is between.
+func TestReplayDriftsPlaceAndExoticPricesBetweenCrawls(t *testing.T) {
+	tab := newTab(NewWorld().Now, "http://sim", t.TempDir(), t.TempDir(), false, false, true)
+	path := "/v1/tab-info-service/racing/dates/2026-10-25/meetings/R/AAA/races/1"
+	t0 := time.Date(2026, 10, 25, 2, 0, 0, 0, time.UTC)
+	detail := func(place, exact, fixed string) []byte {
+		return []byte(`{"runners":[{"runnerNumber":1,"parimutuel":{"returnPlace":` + place + `,"returnExact2":` + exact + `,"bettingStatus":"Open"},"fixedOdds":{"returnPlace":` + fixed + `,"bettingStatus":"Open"}},
+			{"runnerNumber":2,"parimutuel":{"returnPlace":0,"returnExact2":0,"bettingStatus":"Open"},"fixedOdds":{"returnPlace":0,"bettingStatus":"Open"}}]}`)
+	}
+	tab.addPlace(path, detail("2", "10", "3"), t0)
+	tab.addPlace(path, detail("4", "20", "5"), t0.Add(2*time.Hour))
+	price := func(now time.Time, field string) any {
+		var d map[string]any
+		json.Unmarshal(detail("9", "9", "9"), &d)
+		replayPlace(d, now, tab.place[path], 0)
+		r := d["runners"].([]any)[0].(map[string]any)
+		if field == "fixed" {
+			return r["fixedOdds"].(map[string]any)["returnPlace"]
+		}
+		return r["parimutuel"].(map[string]any)[field]
+	}
+	for _, c := range []struct {
+		at                  time.Time
+		place, exact, fixed float64
+	}{
+		{t0.Add(-time.Hour), 2, 10, 3}, {t0.Add(time.Hour), 3, 15, 4}, {t0.Add(30 * time.Minute), 2.5, 12.5, 3.5}, {t0.Add(3 * time.Hour), 4, 20, 5},
+	} {
+		if p, e, f := price(c.at, "returnPlace"), price(c.at, "returnExact2"), price(c.at, "fixed"); p != c.place || e != c.exact || f != c.fixed {
+			t.Errorf("at +%s: place %v exacta %v fixed %v; want %v %v %v", c.at.Sub(t0), p, e, f, c.place, c.exact, c.fixed)
+		}
+	}
+	// runner 2 has no price in either crawl: it stays at 0
+
+	pool := "/v1/tab-info-service/racing/dates/2026-10-25/meetings/R/AAA/races/1/pools/Quinella/approximates"
+	tab.addApprox(pool, []byte(`{"approximates":[{"selections":[1,2],"return":10},{"selections":[1,3],"return":0},{"selections":[2,3],"return":8}]}`), t0)
+	tab.addApprox(pool, []byte(`{"approximates":[{"selections":[1,2],"return":20},{"selections":[1,3],"return":6},{"selections":[2,3],"return":4}]}`), t0.Add(2*time.Hour))
+	var d map[string]any
+	json.Unmarshal([]byte(`{"approximates":[{"selections":[1,2],"return":99},{"selections":[1,3],"return":99},{"selections":[2,3],"return":99},{"selections":[3,4],"return":99}]}`), &d)
+	replayApprox(d, t0.Add(time.Hour), tab.approx[pool], 0)
+	got := []any{}
+	for _, e := range d["approximates"].([]any) {
+		got = append(got, e.(map[string]any)["return"])
+	}
+	// 1-2 drifts 10 to 20, 1-3 had no pool at first so stays 0, 2-3 drifts 8 to 4, 3-4 is in neither crawl and keeps what it had
+	if fmt.Sprint(got) != "[15 0 6 99]" {
+		t.Errorf("exotic prices: %v", got)
+	}
+}

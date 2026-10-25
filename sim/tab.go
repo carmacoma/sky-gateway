@@ -57,15 +57,17 @@ type tabAPI struct {
 	count   int
 
 	mu          sync.Mutex
-	status      map[string]string             // "R/RKE/2" -> status
-	scratch     map[string]map[int]string     // "R/RKE/2" -> runner number -> Scratched or LateScratched
-	names       map[string]map[int]string     // "R/RKE/2" -> runner number -> name, for the scratchings the timeline makes
-	template    []byte                        // a real race detail to build made-up ones from
-	fromDate    string                        // the latest day in the recording, which the day shift presents as today
-	replay      bool                          // play the recorded day out as if it were live: statuses follow the clock (see applyReplay)
-	madeCache   map[string][]byte             // made-up races by path
-	detailCache map[string]detailRunnersCache // race detail path -> its runners
-	tote        map[string]map[int]toteLine   // race detail path -> runner number -> tote win prices by time, from every crawl given (see tote.go)
+	status      map[string]string              // "R/RKE/2" -> status
+	scratch     map[string]map[int]string      // "R/RKE/2" -> runner number -> Scratched or LateScratched
+	names       map[string]map[int]string      // "R/RKE/2" -> runner number -> name, for the scratchings the timeline makes
+	template    []byte                         // a real race detail to build made-up ones from
+	fromDate    string                         // the latest day in the recording, which the day shift presents as today
+	replay      bool                           // play the recorded day out as if it were live: statuses follow the clock (see applyReplay)
+	madeCache   map[string][]byte              // made-up races by path
+	detailCache map[string]detailRunnersCache  // race detail path -> its runners
+	tote        map[string]map[int]toteLine    // race detail path -> runner number -> tote win prices by time, from every crawl given (see tote.go)
+	place       map[string]map[int][]placeSnap // race detail path -> runner number -> place prices as each crawl saw them (see place.go)
+	approx      map[string][]approxSnap        // pool approximates path -> the pool as each crawl saw it (see place.go)
 }
 
 func newTab(now func() time.Time, base, dataDir, fixturesDir string, generate, shift, replay bool) *tabAPI {
@@ -305,6 +307,9 @@ func (s *tabAPI) load(dataDir, fixturesDir string) {
 		s.add(path, query, e.Body)
 		if racePath.MatchString(path) {
 			s.addTote(path, e.Body, e.SavedAt)
+			s.addPlace(path, e.Body, e.SavedAt)
+		} else if strings.HasSuffix(path, "/approximates") {
+			s.addApprox(path, e.Body, e.SavedAt)
 		}
 		if i := strings.Index(e.URL, "://"); i >= 0 {
 			rest := e.URL[i+3:]
@@ -537,6 +542,14 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 		applyReplay(v, s.now())
 		if top, _ := v.(map[string]any); top != nil && s.tote[path] != nil {
 			replayTote(top, s.now(), s.tote[path], s.shift)
+		}
+		if top, _ := v.(map[string]any); top != nil {
+			if p := s.place[path]; p != nil {
+				replayPlace(top, s.now(), p, s.shift)
+			}
+			if a := s.approx[path]; a != nil {
+				replayApprox(top, s.now(), a, s.shift)
+			}
 		}
 	}
 	if len(overrides) > 0 {
