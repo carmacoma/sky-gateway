@@ -482,3 +482,105 @@ func TestDigiTipsAreFormExpertsOnly(t *testing.T) {
 		t.Error("the feed has no race callers: it has them all, /racetips the form experts")
 	}
 }
+
+// Servers c and d, the other site's pair: VenueName filled in and two-letter countries; c's channel schedule is a race out.
+func TestDigiServersCAndDHaveTheOtherSitesSpellings(t *testing.T) {
+	w, tab, _ := digiSim(t)
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW", []byte(`{"meetings":[
+		{"meetingName":"KEMBLA GRANGE","location":"NSW","raceType":"R","venueMnemonic":"KGR","meetingDate":"2026-10-24","races":[
+			{"raceNumber":1,"raceName":"ONE","raceStartTime":"2026-10-24T03:00:00.000Z","raceStatus":"Normal"},{"raceNumber":2,"raceName":"TWO","raceStartTime":"2026-10-24T03:35:00.000Z","raceStatus":"Normal"},
+			{"raceNumber":3,"raceName":"THREE","raceStartTime":"2026-10-24T04:10:00.000Z","raceStatus":"Normal"}]},
+		{"meetingName":"ASCOT","location":"GBR","raceType":"R","venueMnemonic":"ASC","meetingDate":"2026-10-24","races":[{"raceNumber":1}]},
+		{"meetingName":"SANTA ANITA PARK","location":"USA","raceType":"R","venueMnemonic":"SNA","meetingDate":"2026-10-24","races":[{"raceNumber":1}]}]}`))
+	h := newRouter(w, tab, newTipsFeed(tab, 0))
+	state := map[string]map[string]string{}
+	venue := map[string]map[string]any{}
+	for _, srv := range []string{"a", "b", "c", "d"} {
+		_, got := digiGet(t, h, "/meetings?date=2026-10-24&tabState=NSW&server="+srv)
+		state[srv], venue[srv] = map[string]string{}, map[string]any{}
+		for _, m := range got["Meetings"] {
+			state[srv][fmt.Sprint(m["VenueMnemonic"])] = fmt.Sprint(m["TrackState"])
+			venue[srv][fmt.Sprint(m["VenueMnemonic"])] = m["VenueName"]
+		}
+	}
+	for _, srv := range []string{"a", "b"} {
+		if state[srv]["ASC"] != "GBR" || state[srv]["SNA"] != "USA" || state[srv]["KGR"] != "NSW" || venue[srv]["ASC"] != nil {
+			t.Errorf("server %s: %v %v", srv, state[srv], venue[srv])
+		}
+	}
+	for _, srv := range []string{"c", "d"} {
+		if state[srv]["ASC"] != "UK" || state[srv]["SNA"] != "USA" || state[srv]["KGR"] != "NSW" || venue[srv]["ASC"] != "ASCOT" || venue[srv]["KGR"] != "KEMBLA GRANGE" {
+			t.Errorf("server %s: %v %v", srv, state[srv], venue[srv])
+		}
+	}
+
+	// the channel schedule: a, b and d agree; c has a neighbour's local time on every race (and one race missing or invented), the UTC time right
+	sched := map[string][]map[string]any{}
+	for _, srv := range []string{"a", "b", "c", "d"} {
+		_, got := digiGet(t, h, "/races-schedule-by-channel?date=2026-10-24&tabState=NSW&channelName=sky&jupiterId=63&trackcode=KEG&server="+srv)
+		sched[srv] = got["RaceSchedule"]
+	}
+	if len(sched["a"]) != 3 {
+		t.Fatalf("schedule on a: %+v", sched["a"])
+	}
+	for _, srv := range []string{"b", "d"} {
+		for i, row := range sched[srv] {
+			if row["ScheduleRaceStart"] != sched["a"][i]["ScheduleRaceStart"] || row["TabRaceStartTime"] != sched["a"][i]["TabRaceStartTime"] {
+				t.Errorf("server %s row %d differs from a: %v", srv, i, row)
+			}
+		}
+	}
+	c := sched["c"]
+	if len(c) == 0 {
+		t.Fatal("no schedule on c")
+	}
+	wrong := 0
+	for _, row := range c {
+		n := int(row["RaceNumber"].(float64))
+		if row["TabRaceStartTime"] != sched["a"][n-1]["TabRaceStartTime"] {
+			t.Errorf("the UTC time on c should be right: %v", row)
+		}
+		if row["ScheduleRaceStart"] != sched["a"][n-1]["ScheduleRaceStart"] {
+			wrong++
+		}
+	}
+	if wrong != len(c) || (len(c) != 2 && len(c) != 3) {
+		t.Errorf("c: %d rows, %d with a wrong local time: %+v", len(c), wrong, c)
+	}
+	if len(c) == 3 { // the other way: the first race has an invented time 40 minutes before its own
+		if c[1]["ScheduleRaceStart"] != sched["a"][0]["ScheduleRaceStart"] {
+			t.Errorf("shifted earlier: %v", c)
+		}
+	} else if c[0]["ScheduleRaceStart"] != sched["a"][1]["ScheduleRaceStart"] { // shifted later: the last race is missing
+		t.Errorf("shifted later: %v", c)
+	}
+}
+
+func TestDigiScheduleShiftGoesBothWays(t *testing.T) {
+	rows := func(code string) []map[string]any {
+		var out []map[string]any
+		for i, hhmm := range []string{"13:00", "13:30", "14:00"} {
+			out = append(out, map[string]any{"TrackCode": code, "RaceNumber": i + 1, "ScheduleRaceStart": "2026-10-26T" + hhmm + ":00.000Z", "LocalRaceTabStart": "2026-10-26T" + hhmm + ":00.000Z"})
+		}
+		return out
+	}
+	var later, earlier bool
+	for _, code := range []string{"NEW", "WAT", "QEN", "BAL", "HSV", "DUB", "GAW", "TOW", "SHE", "HAM"} {
+		r := rows(code)
+		shiftSchedule(r)
+		if r[2] == nil { // later: each takes the next race's time, the last race is missing
+			later = true
+			if r[0]["ScheduleRaceStart"] != "2026-10-26T13:30:00.000Z" || r[1]["LocalRaceTabStart"] != "2026-10-26T14:00:00.000Z" {
+				t.Errorf("%s shifted later: %v %v", code, r[0], r[1])
+			}
+		} else { // earlier: each takes the previous race's time, the first an invented time 40 minutes before its own
+			earlier = true
+			if r[0]["ScheduleRaceStart"] != "2026-10-26T12:20:00.000Z" || r[1]["ScheduleRaceStart"] != "2026-10-26T13:00:00.000Z" || r[2]["LocalRaceTabStart"] != "2026-10-26T13:30:00.000Z" {
+				t.Errorf("%s shifted earlier: %v %v %v", code, r[0], r[1], r[2])
+			}
+		}
+	}
+	if !later || !earlier {
+		t.Errorf("both directions should occur across meetings: later %v, earlier %v", later, earlier)
+	}
+}

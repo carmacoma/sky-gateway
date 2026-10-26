@@ -19,15 +19,20 @@ func hash(parts ...string) uint32 {
 	return h.Sum32()
 }
 
-// serverB makes an answer the way server b gives it: the same content, but its own database record numbers (MeetingID, RaceID, RaceTabID, the runner Id,
-// PoolId and divId never agree between the servers), its own controlling tote id (16 against 18), and a DVT on the pools where server a has none.
-func serverB(path string, rows []map[string]any) {
+// twoLetter is how servers c and d write an overseas TrackState (the country): two letters where a and b have three (GBR, UK). Australian states and USA are the same.
+var twoLetter = map[string]string{"GBR": "UK", "IRL": "IR", "FRA": "FR", "CAN": "CA", "TUR": "TR", "NZL": "NZ", "BRA": "BR", "URY": "UY", "JPN": "JP"} // only the codes seen in the real answers
+
+// serverVariant makes an answer the way server b, c or d gives it. All three give the same content as a with their own database record numbers (MeetingID,
+// RaceID, RaceTabID, the runner Id, PoolId and divId never agree between the servers), their own controlling tote id (16 against 18), and a DVT on the pools where
+// a has none. c and d, the other site's pair, also fill in VenueName on the meetings and write an overseas TrackState as two letters; and c's channel schedule is
+// wrong: every race has a neighbouring race's local start time (the real one, 2026-10-26: Newcastle R1 at 13:10 where the others say 13:50).
+func serverVariant(srv, path string, rows []map[string]any) {
 	ids := map[string]bool{"MeetingID": true, "RaceID": true, "RaceTabID": true, "Id": true, "PoolId": true, "divId": true}
 	for _, row := range rows {
 		for k, v := range row {
 			switch {
 			case ids[k]:
-				row[k] = stableID("b", fmt.Sprint(v))
+				row[k] = stableID(srv, fmt.Sprint(v))
 			case strings.Contains(k, "ControllingToteId"):
 				row[k] = "16"
 			}
@@ -36,6 +41,40 @@ func serverB(path string, rows []map[string]any) {
 			letter := map[string]string{"R": "R", "G": "G", "T": "H"}[fmt.Sprint(row["RacingType"])]
 			row["DVT"] = "1S" + letter
 		}
+		if (srv == "c" || srv == "d") && path == "/meetings" {
+			row["VenueName"] = strings.ToUpper(fmt.Sprint(row["TrackName"]))
+			if two, ok := twoLetter[fmt.Sprint(row["TrackState"])]; ok {
+				row["TrackState"] = two
+			}
+		}
+	}
+	if srv == "c" && path == "/races-schedule-by-channel" && len(rows) > 1 {
+		shiftSchedule(rows)
+	}
+}
+
+// shiftSchedule puts every race of a meeting's schedule on a neighbour's local start time, one way or the other by meeting: later (each race takes the next race's
+// time, the last race is missing) or earlier (each takes the previous race's time, the first an invented time 40 minutes before its own).
+func shiftSchedule(rows []map[string]any) {
+	local := func(r map[string]any) string { return fmt.Sprint(r["ScheduleRaceStart"]) }
+	times := make([]string, len(rows))
+	for i, r := range rows {
+		times[i] = local(r)
+	}
+	later := hash(fmt.Sprint(rows[0]["TrackCode"]), "shift")%2 == 0
+	set := func(r map[string]any, t string) { r["ScheduleRaceStart"], r["LocalRaceTabStart"] = t, t }
+	if later {
+		for i := 0; i+1 < len(rows); i++ {
+			set(rows[i], times[i+1])
+		}
+		rows[len(rows)-1] = nil // the last race is not listed
+		return
+	}
+	for i := len(rows) - 1; i > 0; i-- {
+		set(rows[i], times[i-1])
+	}
+	if t, err := time.Parse("2006-01-02T15:04:05.000Z", times[0]); err == nil {
+		set(rows[0], t.Add(-40*time.Minute).Format("2006-01-02T15:04:05.000Z"))
 	}
 }
 
