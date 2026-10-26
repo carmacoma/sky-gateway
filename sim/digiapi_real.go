@@ -23,9 +23,9 @@ func hash(parts ...string) uint32 {
 var twoLetter = map[string]string{"GBR": "UK", "IRL": "IR", "FRA": "FR", "CAN": "CA", "TUR": "TR", "NZL": "NZ", "BRA": "BR", "URY": "UY", "JPN": "JP"} // only the codes seen in the real answers
 
 // serverVariant makes an answer the way server b, c or d gives it. All three give the same content as a with their own database record numbers (MeetingID,
-// RaceID, RaceTabID, the runner Id, PoolId and divId never agree between the servers), their own controlling tote id (16 against 18), and a DVT on the pools where
+// RaceID, RaceTabID, the runner Id, PoolId and divId never agree between the servers), their own controlling tote id (b 16, c 17, d the same 18 as a), and a DVT on the pools where
 // a has none. c and d, the other site's pair, also fill in VenueName on the meetings and write an overseas TrackState as two letters; and c's channel schedule is
-// wrong: every race has a neighbouring race's local start time (the real one, 2026-10-26: Newcastle R1 at 13:10 where the others say 13:50).
+// empty for overseas meetings and otherwise wrong: every race has a neighbouring race's local start time (the real one, 2026-10-26: Newcastle R1 at 13:10 where the others say 13:50).
 func serverVariant(srv, path string, rows []map[string]any) {
 	ids := map[string]bool{"MeetingID": true, "RaceID": true, "RaceTabID": true, "Id": true, "PoolId": true, "divId": true}
 	for _, row := range rows {
@@ -34,7 +34,7 @@ func serverVariant(srv, path string, rows []map[string]any) {
 			case ids[k]:
 				row[k] = stableID(srv, fmt.Sprint(v))
 			case strings.Contains(k, "ControllingToteId"):
-				row[k] = "16"
+				row[k] = map[string]string{"b": "16", "c": "17", "d": toteID}[srv]
 			}
 		}
 		if path == "/racepools" {
@@ -212,6 +212,9 @@ func (d *digiAPI) schedule(meetings []digiMeeting, q interface{ Get(string) stri
 	for _, m := range meetings {
 		if !strings.EqualFold(m.Sky, code) || !skyHas(m) {
 			continue
+		}
+		if strings.EqualFold(q.Get("server"), "c") && !domestic[m.Location] {
+			continue // c's channel schedule is empty for overseas meetings (26 of 28 on 2026-10-26)
 		}
 		device := 1 + int(hash(m.Venue, "device")%12)
 		frame := fmt.Sprintf("FS%d", device)
