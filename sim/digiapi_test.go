@@ -51,7 +51,7 @@ func digiGet(t *testing.T, h http.Handler, path string) (int, map[string][]map[s
 	return rec.Code, out
 }
 
-const digiQ = "?date=2026-10-24&tabState=NSW&server=c"
+const digiQ = "?date=2026-10-24&tabState=NSW&server=a"
 
 func TestDigiMeetingsAndRacesUseSkysCodes(t *testing.T) {
 	_, _, h := digiSim(t)
@@ -66,7 +66,7 @@ func TestDigiMeetingsAndRacesUseSkysCodes(t *testing.T) {
 	}
 	_, races := digiGet(t, h, "/races"+digiQ+"&locationCode=KEG")
 	r := races["Races"]
-	if len(r) != 2 || r[0]["RaceNumber"] != float64(1) || r[0]["RaceStatus"] != "Open" || r[1]["RaceStatus"] != "Finished" || r[0]["Start"] != "2026-10-24T03:00:00Z" || r[0]["Distance"] != float64(1200) {
+	if len(r) != 2 || r[0]["RaceNumber"] != float64(1) || r[0]["RaceStatus"] != "NotRun" || r[1]["RaceStatus"] != "Finished" || r[0]["Start"] != "2026-10-24T03:00:00Z" || r[0]["Distance"] != float64(1200) {
 		t.Fatalf("races: %+v", r)
 	}
 	if r[0]["resultedTime"] != nil || r[1]["resultedTime"] != "2026-10-24T03:39:00Z" {
@@ -107,7 +107,7 @@ func TestDigiRunnersTipsAndResultsFollowTab(t *testing.T) {
 	}
 	var fromFeed []string
 	for _, r := range feedRows(t, h) {
-		if r.RaceNumber == 1 && r.Special == 0 {
+		if r.RaceNumber == 1 && r.Special == 0 && r.TipsType == "Form Expert" { // /racetips holds the form experts only
 			fromFeed = append(fromFeed, fmt.Sprintf("%v|%v|%v", r.Tipster, r.Place, r.RunnerNumber))
 		}
 	}
@@ -118,8 +118,8 @@ func TestDigiRunnersTipsAndResultsFollowTab(t *testing.T) {
 	}
 
 	// results only once the race is finished
-	if _, res := digiGet(t, h, "/raceresults"+q+"&raceNumber=1"); len(res["Resultdivs"]) != 0 {
-		t.Errorf("an open race has results: %+v", res)
+	if _, res := digiGet(t, h, "/raceresults"+q+"&raceNumber=1"); len(res["Resultdivs"]) != 1 || res["Resultdivs"][0]["Runner"] != nil || res["Resultdivs"][0]["divline"] != nil {
+		t.Errorf("a race not run answers one row of nulls: %+v", res)
 	}
 	_, res := digiGet(t, h, "/raceresults"+q+"&raceNumber=2")
 	rd := res["Resultdivs"]
@@ -167,12 +167,12 @@ func TestDigiSeesWhatHappensInTab(t *testing.T) {
 	}
 	_, ru := digiGet(t, h, "/racerunners"+q+"&racingType=R")
 	for _, r := range ru["Runners"] {
-		if r["HorseNumber"] == victim && r["SRCStatus"] != "S" {
+		if r["HorseNumber"] == victim && r["SRCStatus"] != "L" { // a scratching that came after the recording is a late one
 			t.Errorf("the runner is not scratched in the DigiAPI: %+v", r)
 		}
 	}
 	do(h, "POST", "/__sim/event", `{"api":"tab","kind":"race-status","params":{"meeting":"R/KGR","race":"1","status":"Closed"}}`)
-	if _, rc := digiGet(t, h, "/races"+digiQ+"&locationCode=KEG"); rc["Races"][0]["RaceStatus"] != "Closed" {
+	if _, rc := digiGet(t, h, "/races"+digiQ+"&locationCode=KEG"); rc["Races"][0]["RaceStatus"] != "Running" {
 		t.Errorf("a race closed in TAB: %v", rc["Races"][0]["RaceStatus"])
 	}
 	_ = w
@@ -194,8 +194,9 @@ func TestDigiEdges(t *testing.T) {
 	if _, nope := digiGet(t, h, "/racetips"+digiQ+"&locationCode=KEG&raceNumber=9"); len(nope["Tips"]) != 0 {
 		t.Errorf("unknown race: %+v", nope)
 	}
-	for p, key := range map[string]string{"/rundown": "Rundown", "/races-schedule-by-channel": "RaceSchedule", "/tab-odd-runners-market-order": "TABOddRunnersMarketOrder"} {
-		code, got := digiGet(t, h, p+digiQ)
+	for p, key := range map[string]string{"/rundown" + digiQ + "&before=20&after=20": "Rundown", "/races-schedule-by-channel" + digiQ + "&channelName=sky&jupiterId=63": "RaceSchedule",
+		"/tab-odd-runners-market-order?date=2026-10-24&tabState=NSW&locationCode=KEG&raceType=thoroughbred&raceNumber=1": "TABOddRunnersMarketOrder"} {
+		code, got := digiGet(t, h, p)
 		if code != 200 || got[key] == nil || len(got[key]) != 0 {
 			t.Errorf("%s should answer an empty list under %s: %d %+v", p, key, code, got)
 		}
@@ -262,4 +263,222 @@ func minus(a, b []string) []string {
 		}
 	}
 	return out
+}
+
+// --- what the real Data-DigiAPI does (docs/DIGIAPI.md, from the crawls of 2026-10-26) ---
+
+func TestDigiNeedsTheParametersTheRealOneNeeds(t *testing.T) {
+	_, _, h := digiSim(t)
+	q := digiQ + "&locationCode=KEG&raceNumber=1"
+	for path, want := range map[string]string{
+		"/racerunners" + q:                                                 "racingType", // the runners, details and pools also want the racing type
+		"/racedetails" + q + "&racingType=R":                               "trackState", // and the details and pools the track's state
+		"/racepools" + q + "&trackState=NSW":                               "racingType",
+		"/racetips?date=2026-10-24&locationCode=KEG&raceNumber=1&server=a": "tabState",
+		"/races?date=2026-10-24&tabState=NSW&locationCode=KEG":             "server",
+	} {
+		rec := do(h, "GET", path, "")
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "Invalid "+want+".") {
+			t.Errorf("%s: %d %s, want a 400 naming %s", path, rec.Code, rec.Body, want)
+		}
+	}
+	if rec := do(h, "GET", "/meetings?date=2026-10-24&tabState=NSW&server=z", ""); rec.Code != 400 {
+		t.Errorf("a server that does not exist: %d", rec.Code)
+	}
+	if rec := do(h, "GET", "/getliverundown?date=2026-10-24&jupiterId=63", ""); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("the live rundown is a bare empty list: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Server b: the same content as a, its own record numbers, tote id and pool DVT.
+func TestDigiServerBMirrorsAWithItsOwnRecordNumbers(t *testing.T) {
+	_, _, h := digiSim(t)
+	q := "&locationCode=KEG&raceNumber=2&racingType=R&trackState=NSW"
+	for _, ep := range []string{"/meetings", "/races", "/racerunners", "/racepools", "/racedetails", "/racetips", "/raceresults", "/exoticresults"} {
+		path := ep + digiQ + q
+		_, a := digiGet(t, h, path)
+		_, b := digiGet(t, h, strings.Replace(path, "server=a", "server=b", 1))
+		var key string
+		for k := range a {
+			key = k
+		}
+		if len(a[key]) == 0 || len(a[key]) != len(b[key]) {
+			t.Fatalf("%s: %d rows on a, %d on b", ep, len(a[key]), len(b[key]))
+		}
+		for i := range a[key] {
+			for k, va := range a[key][i] {
+				vb := b[key][i][k]
+				switch {
+				case k == "MeetingID" || k == "RaceID" || k == "RaceTabID" || k == "Id" || k == "PoolId" || k == "divId":
+					if va == vb {
+						t.Errorf("%s %s is the same on both servers (%v): record numbers are each server's own", ep, k, va)
+					}
+				case strings.Contains(k, "ControllingToteId"):
+					if va != "18" || vb != "16" {
+						t.Errorf("%s %s: %v on a, %v on b", ep, k, va, vb)
+					}
+				case ep == "/racepools" && k == "DVT":
+					if va != nil || vb != "1SR" {
+						t.Errorf("pool DVT: %v on a, %v on b", va, vb)
+					}
+				case k == "updated":
+				case fmt.Sprint(va) != fmt.Sprint(vb):
+					t.Errorf("%s %s differs: %v against %v", ep, k, va, vb)
+				}
+			}
+		}
+	}
+}
+
+func TestDigiRunnersScratchingsFinishingAndTotePrices(t *testing.T) {
+	_, _, h := digiSim(t)
+	q := digiQ + "&locationCode=KEG&racingType=R"
+	_, r1 := digiGet(t, h, "/racerunners"+q+"&raceNumber=1")
+	for _, r := range r1["Runners"] {
+		if r["FinishingPosition"] != nil {
+			t.Errorf("a race not run has no finishing positions: %v", r["FinishingPosition"])
+		}
+		if r["HorseNumber"] == float64(6) {
+			// scratched in the recording: S, a stale fixed price, no tote price
+			if r["SRCStatus"] != "S" || r["FOWin"] == nil || r["FOWin"] == float64(0) || r["NSWWin"] != float64(0) || r["VICPlace"] != float64(0) {
+				t.Errorf("a scratched runner: %+v", r)
+			}
+		} else if r["SRCStatus"] != "R" || r["NSWWin"] == float64(0) {
+			t.Errorf("a running runner: %+v", r)
+		}
+	}
+	_, r2 := digiGet(t, h, "/racerunners"+q+"&raceNumber=2")
+	pos := map[float64]float64{}
+	for _, r := range r2["Runners"] {
+		pos[r["HorseNumber"].(float64)] = r["FinishingPosition"].(float64)
+	}
+	if pos[2] != 1 || pos[1] != 2 || pos[3] != 3 || pos[5] != 0 {
+		t.Errorf("finishing positions after the race (0 for a runner that did not place): %v", pos)
+	}
+}
+
+func TestDigiResultsAreDividendLinesAndExoticsAreInterimThenFinal(t *testing.T) {
+	_, _, h := digiSim(t)
+	q := digiQ + "&locationCode=KEG&raceNumber=2&racingType=R&trackState=NSW"
+	_, res := digiGet(t, h, "/raceresults"+q)
+	rd := res["Resultdivs"]
+	if len(rd) != 3 || rd[0]["Win"] != 3.5 || rd[1]["Win"] != nil || rd[2]["Win"] != nil || rd[0]["Place"] == nil || rd[2]["divline"] != float64(3) {
+		t.Errorf("place dividend lines, the win dividend on the first only: %+v", rd)
+	}
+	_, ex := digiGet(t, h, "/exoticresults"+q)
+	var products []string
+	for _, row := range ex["Exoticdivs"] {
+		products = append(products, fmt.Sprint(row["WageringProduct"]))
+		if row["DividendStatus"] != "Final" {
+			t.Errorf("a paying race has final dividends: %v", row["DividendStatus"])
+		}
+	}
+	if strings.Join(products, ",") != "Win,Place,Place,Place,Quinella,Exacta,Trifecta" {
+		t.Errorf("exotic products %v (three finishers: no first four)", products)
+	}
+	if _, d := digiGet(t, h, "/racedetails"+q); d["Racedetails"][0]["IsDivsOfficial"] != float64(1) || d["Racedetails"][0]["PTP"] != float64(1) || d["Racedetails"][0]["MarkedOfficial"] == nil {
+		t.Errorf("a paying race is official: %+v", d["Racedetails"][0])
+	}
+	// the race is only Interim: the dividends say so and are not official yet
+	do(h, "POST", "/__sim/event", `{"api":"tab","kind":"race-status","params":{"meeting":"R/KGR","race":"2","status":"Interim"}}`)
+	_, ex = digiGet(t, h, "/exoticresults"+q)
+	if len(ex["Exoticdivs"]) == 0 || ex["Exoticdivs"][0]["DividendStatus"] != "Interim" {
+		t.Errorf("interim dividends: %+v", ex["Exoticdivs"])
+	}
+	if _, d := digiGet(t, h, "/racedetails"+q); d["Racedetails"][0]["IsDivsOfficial"] != float64(0) || d["Racedetails"][0]["PTP"] != float64(1) {
+		t.Errorf("interim dividends are not official: %+v", d["Racedetails"][0])
+	}
+	// a race not run: no exotic dividends at all
+	if _, ex := digiGet(t, h, "/exoticresults"+strings.Replace(q, "raceNumber=2", "raceNumber=1", 1)); len(ex["Exoticdivs"]) != 0 {
+		t.Errorf("a race not run has no exotic dividends: %+v", ex)
+	}
+}
+
+func TestDigiSchedulePerTrackWithTheTimeTrap(t *testing.T) {
+	_, _, h := digiSim(t)
+	base := "/races-schedule-by-channel" + digiQ + "&channelName=sky&jupiterId=63"
+	if _, none := digiGet(t, h, base); len(none["RaceSchedule"]) != 0 {
+		t.Errorf("without a trackcode it answers nothing: %+v", none)
+	}
+	_, got := digiGet(t, h, base+"&trackcode=KEG")
+	rows := got["RaceSchedule"]
+	if len(rows) != 2 || rows[0]["ChannelName"] != "SKY" || rows[0]["TrackCode"] != "KEG" || rows[0]["BravoCode"] != "KGR" || rows[0]["JupiterID"] != float64(63) || rows[0]["NoChannel"] != float64(0) {
+		t.Fatalf("schedule: %+v", rows)
+	}
+	// 03:00Z is 14:00 in Sydney in October: the schedule's own times are local time labelled Z, only TabRaceStartTime is UTC
+	if rows[0]["TabRaceStartTime"] != "2026-10-24T03:00:00Z" || rows[0]["ScheduleRaceStart"] != "2026-10-24T14:00:00.000Z" || rows[0]["LocalRaceTabStart"] != "2026-10-24T14:00:00.000Z" {
+		t.Errorf("times: %v %v %v", rows[0]["TabRaceStartTime"], rows[0]["ScheduleRaceStart"], rows[0]["LocalRaceTabStart"])
+	}
+	if rows[0]["RaceId"] != fmt.Sprintf("2026-10-24|NSW|KEG|R|1|%v|KGR", rows[0]["DeviceId"]) || rows[0]["HDDeviceId"].(float64) != rows[0]["DeviceId"].(float64)+100 {
+		t.Errorf("ids: %v %v %v", rows[0]["RaceId"], rows[0]["DeviceId"], rows[0]["HDDeviceId"])
+	}
+	if _, rd := digiGet(t, h, "/rundown"+digiQ+"&before=720&after=720"); len(rd["Rundown"]) != 0 {
+		t.Errorf("a rundown asked with a window answered empty on the real API every time: %+v", rd)
+	}
+}
+
+// Both start formats occur in the real answers: UTC with a Z, and Sydney local time with its offset.
+func TestDigiStartComesInBothFormats(t *testing.T) {
+	r := tabRace{Start: "2026-10-24T03:00:00.000Z"}
+	forms := map[string]bool{}
+	for _, v := range []string{"KGR", "RAN", "NEW", "WAT", "QEN", "BAL", "HSV", "DUB", "GAW", "TOW"} {
+		s := startOf(&digiMeeting{tabMeeting: tabMeeting{Venue: v}}, r)
+		switch {
+		case s == "2026-10-24T03:00:00Z":
+			forms["Z"] = true
+		case s == "2026-10-24T14:00:00+11:00":
+			forms["local"] = true
+		default:
+			t.Errorf("start %q for %s", s, v)
+		}
+	}
+	if !forms["Z"] || !forms["local"] {
+		t.Errorf("formats seen: %v", forms)
+	}
+}
+
+// The real API has race details and pools only for the races TAB carries; a race the simulator made up gets runners but neither.
+func TestDigiDetailsAndPoolsOnlyForRacesTabCarries(t *testing.T) {
+	w, tab, _ := digiSim(t)
+	tab.generate = true
+	tab.template = tab.byPath["/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/KGR/races/1"]
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW", []byte(`{"meetings":[{"meetingName":"KEMBLA GRANGE","location":"NSW","raceType":"R","venueMnemonic":"KGR","meetingDate":"2026-10-24","races":[
+		{"raceNumber":1,"raceName":"ONE","raceStartTime":"2026-10-24T03:00:00.000Z","raceStatus":"Normal"},{"raceNumber":3,"raceName":"THIRD","raceStartTime":"2026-10-24T04:10:00.000Z","raceStatus":"Normal"}]}]}`))
+	h := newRouter(w, tab, newTipsFeed(tab, 0))
+	q := digiQ + "&locationCode=KEG&racingType=R&trackState=NSW"
+	for _, c := range []struct {
+		race    string
+		details int
+		runners bool
+	}{{"1", 1, true}, {"3", 0, true}} {
+		_, d := digiGet(t, h, "/racedetails"+q+"&raceNumber="+c.race)
+		_, p := digiGet(t, h, "/racepools"+q+"&raceNumber="+c.race)
+		_, r := digiGet(t, h, "/racerunners"+q+"&raceNumber="+c.race)
+		if len(d["Racedetails"]) != c.details || len(p["Racepools"]) != c.details || (len(r["Runners"]) > 0) != c.runners {
+			t.Errorf("race %s: %d details, %d pools, %d runners", c.race, len(d["Racedetails"]), len(p["Racepools"]), len(r["Runners"]))
+		}
+	}
+}
+
+// /racetips holds the form experts only (the race callers are in the feed alone), and nothing for harness or for a meeting outside Australia.
+func TestDigiTipsAreFormExpertsOnly(t *testing.T) {
+	_, _, h := digiSim(t)
+	_, tips := digiGet(t, h, "/racetips"+digiQ+"&locationCode=KEG&raceNumber=1")
+	if len(tips["Tips"]) == 0 {
+		t.Fatal("no tips")
+	}
+	for _, row := range tips["Tips"] {
+		if row["TipsterType"] != "Form Expert" {
+			t.Errorf("a race caller in /racetips: %v", row["Tipster"])
+		}
+	}
+	var callers int
+	for _, r := range feedRows(t, h) {
+		if r.TipsType != "Form Expert" {
+			callers++
+		}
+	}
+	if callers == 0 {
+		t.Error("the feed has no race callers: it has them all, /racetips the form experts")
+	}
 }
