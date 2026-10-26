@@ -21,7 +21,7 @@ func hash(parts ...string) uint32 {
 }
 
 // twoLetter is how servers c and d write an overseas TrackState (the country): two letters where a and b have three (GBR, UK). Australian states and USA are the same.
-var twoLetter = map[string]string{"GBR": "UK", "IRL": "IR", "FRA": "FR", "CAN": "CA", "TUR": "TR", "NZL": "NZ", "BRA": "BR", "URY": "UY", "JPN": "JP"} // only the codes seen in the real answers
+var twoLetter = map[string]string{"GBR": "UK", "IRL": "IR", "FRA": "FR", "CAN": "CA", "TUR": "TR", "NZL": "NZ", "BRA": "BR", "URY": "UY", "JPN": "JP", "DEU": "DE"} // only the codes seen in the real answers
 
 // serverVariant makes an answer the way server b, c or d gives it. All three give the same content as a with their own database record numbers (MeetingID,
 // RaceID, RaceTabID, the runner Id, PoolId and divId never agree between the servers), their own controlling tote id (b 16, c 17, d the same 18 as a), and a DVT on the pools where
