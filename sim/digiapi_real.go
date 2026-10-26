@@ -241,7 +241,7 @@ func (d *digiAPI) schedule(meetings []digiMeeting, q interface{ Get(string) stri
 }
 
 // rundown is /rundown: every race, on any card, that starts within `before` and `after` minutes (20 and 20 unless asked) of now, finished ones included, in
-// start order (seen 2026-10-26, asked at 17:19 with tabState VIC; asked for NSW it answers empty: Wangaratta, Queanbeyan, Newcastle and overseas rows together; TabState on each row is the card
+// start order (seen 2026-10-26, asked at 17:19 with tabState VIC; answers empty for every card but VIC: Wangaratta, Queanbeyan, Newcastle and overseas rows together; TabState on each row is the card
 // asked for). Its clock times follow the other DigiAPI answers: `RaceTabStart` and `updated` are Sydney local time labelled Z; `ReceivedStartTime` is the real UTC
 // clock time, labelled Z for Australian and Japanese meetings and +11:00 (wrongly) for the rest, which also have no `SourceEventStatus`.
 func (d *digiAPI) rundown(meetings []digiMeeting, q interface{ Get(string) string }) []map[string]any {
@@ -252,8 +252,8 @@ func (d *digiAPI) rundown(meetings []digiMeeting, q interface{ Get(string) strin
 		return 20 * time.Minute
 	}
 	before, after := window("before"), window("after")
-	if strings.EqualFold(q.Get("tabState"), "NSW") {
-		return nil // asked for NSW the real one answered empty at 17:19 and 17:45 on 2026-10-26, while VIC listed every card's races
+	if !strings.EqualFold(q.Get("tabState"), "VIC") {
+		return nil // the real one answered empty for NSW, QLD, SA, WA and TAS at 18:0x on 2026-10-26, and only VIC listed (every card's) races
 	}
 	now := d.tab.now()
 	const local = "2006-01-02T15:04:05.000Z"
