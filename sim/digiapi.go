@@ -28,7 +28,7 @@ func newDigiAPI(tab *tabAPI) *digiAPI { return &digiAPI{tab: tab} }
 var digiPaths = map[string]string{
 	"/meetings": "Meetings", "/races": "Races", "/racedetails": "Racedetails", "/racerunners": "Runners", "/racetips": "Tips",
 	"/raceresults": "Resultdivs", "/exoticresults": "Exoticdivs", "/racepools": "Racepools",
-	"/rundown": "Rundown", "/races-schedule-by-channel": "RaceSchedule", "/tab-odd-runners-market-order": "TABOddRunnersMarketOrder",
+	"/rundown": "Rundown", "/getliverundown": "LiveRundown", "/races-schedule-by-channel": "RaceSchedule", "/tab-odd-runners-market-order": "TABOddRunnersMarketOrder",
 }
 
 func (d *digiAPI) Name() string          { return "digiapi" }
@@ -81,6 +81,7 @@ type tabRunner struct {
 type tabDetail struct {
 	tabRace
 	Runners []tabRunner `json:"runners"`
+	Fake    bool        `json:"_fake"` // a race the simulator made up because the recording lacks it: the real API has no race details or pools for such a race
 }
 
 // view is one meeting with the codes the DigiAPI gives it.
@@ -146,12 +147,14 @@ func start(s string) string {
 	return t.UTC().Format("2006-01-02T15:04:05Z")
 }
 
-// status is Sky's word for a TAB race status.
+// status is Sky's word for a TAB race status: NotRun, Running (betting closed, the race on), Finished (the result is in, its dividends interim or final).
 func status(s string) string {
 	switch s {
 	case "Normal":
-		return "Open"
-	case "Paying":
+		return "NotRun"
+	case "Closed":
+		return "Running"
+	case "Interim", "Paying":
 		return "Finished"
 	}
 	return s
@@ -177,47 +180,73 @@ func sportCode(typ string) string { // guessed: the probe saw "21" for greyhound
 	return "1"
 }
 
+// required are the query parameters each endpoint needs, as the real API's Swagger page lists them (and a missing one is a 400 that names it). The real
+// API is case-sensitive about nothing we ask: `server` is a database server (a and b at one site, c and d at the other; here a and b answer, with the
+// same content and their own record numbers), `tabState` whose card it is, `trackState` the track's own state.
+var required = map[string][]string{
+	"/meetings":                     {"date", "tabState", "server"},
+	"/races":                        {"date", "tabState", "locationCode", "server"},
+	"/racedetails":                  {"date", "tabState", "trackState", "locationCode", "racingType", "raceNumber", "server"},
+	"/racepools":                    {"date", "tabState", "trackState", "locationCode", "racingType", "raceNumber", "server"},
+	"/racerunners":                  {"date", "tabState", "locationCode", "racingType", "raceNumber", "server"},
+	"/racetips":                     {"date", "tabState", "locationCode", "raceNumber", "server"},
+	"/raceresults":                  {"date", "tabState", "locationCode", "raceNumber", "server"},
+	"/exoticresults":                {"date", "tabState", "locationCode", "raceNumber", "server"},
+	"/rundown":                      {"date", "tabState", "server"},
+	"/races-schedule-by-channel":    {"date", "channelName", "tabState", "jupiterId", "server"},
+	"/getliverundown":               {"date", "jupiterId"},
+	"/tab-odd-runners-market-order": {"date", "locationCode", "raceType", "raceNumber", "tabState"},
+}
+
 func (d *digiAPI) serve(w http.ResponseWriter, r *http.Request) {
 	key := digiPaths[r.URL.Path]
 	q := r.URL.Query()
+	srv := strings.ToLower(q.Get("server"))
 	wrap := func(rows []map[string]any) {
 		if rows == nil {
 			rows = []map[string]any{}
 		}
+		if srv == "b" {
+			serverB(r.URL.Path, rows)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{key: rows})
 	}
-	switch r.URL.Path {
-	case "/rundown", "/races-schedule-by-channel", "/tab-odd-runners-market-order":
-		wrap(nil)
-		return
-	}
-	need := []string{"date"}
-	switch r.URL.Path {
-	case "/races", "/racedetails", "/racerunners", "/racetips", "/raceresults", "/exoticresults", "/racepools":
-		need = append(need, "locationCode")
-	}
-	switch r.URL.Path {
-	case "/racedetails", "/racerunners", "/racetips", "/raceresults", "/exoticresults", "/racepools":
-		need = append(need, "raceNumber")
-	}
-	for _, n := range need {
+	for _, n := range required[r.URL.Path] {
 		if q.Get(n) == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing " + n})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid " + n + ". It must be a non-empty string."})
 			return
 		}
 	}
+	if srv != "" && (len(srv) != 1 || srv[0] < 'a' || srv[0] > 'd') {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid server. Allowed values: a, b, c, d."})
+		return
+	}
 	date, meetings := d.meetings()
+	if r.URL.Path == "/getliverundown" { // a bare list, and empty in every real answer so far
+		writeJSON(w, http.StatusOK, []any{})
+		return
+	}
 	if q.Get("date") != date {
 		wrap(nil) // no racing that day
 		return
 	}
 	now := d.tab.now().UTC().Format("2006-01-02T15:04:05.000Z")
-	if r.URL.Path == "/meetings" {
+	switch r.URL.Path {
+	case "/meetings":
 		var rows []map[string]any
 		for _, m := range meetings {
 			rows = append(rows, d.meetingRow(m, now))
 		}
 		wrap(rows)
+		return
+	case "/rundown":
+		wrap(d.rundown(meetings, q))
+		return
+	case "/races-schedule-by-channel":
+		wrap(d.schedule(meetings, q))
+		return
+	case "/tab-odd-runners-market-order":
+		wrap(nil) // not seen to answer with anything
 		return
 	}
 	var m *digiMeeting
@@ -255,40 +284,53 @@ func (d *digiAPI) serve(w http.ResponseWriter, r *http.Request) {
 		race = det.tabRace
 	}
 	race.Status, race.Results = det.Status, det.Results // the detail is as fresh as the list
+	finished := status(race.Status) == "Finished"
 	switch r.URL.Path {
 	case "/racedetails":
+		if det.Fake {
+			wrap(nil) // the real API has details and pools only for the races TAB carries (all the Australian ones, a few overseas)
+			return
+		}
 		row := d.raceRow(*m, race, now)
 		delete(row, "ClassConditions") // the real race details do not have these two, the race list does
 		delete(row, "RaceStatus")
 		for k, v := range toteFlags() {
 			row[k] = v
 		}
+		// In the details the official-dividend fields are numbers and a time, not the status word: the dividends are interim until the race is Paying.
 		row["IsDivsOfficial"], row["MarkedOfficial"], row["PTP"] = 0, nil, 0
-		if status(race.Status) == "Finished" {
-			row["IsDivsOfficial"], row["MarkedOfficial"], row["PTP"] = 1, row["resultedTime"], 1
+		if finished {
+			row["MarkedOfficial"], row["PTP"] = row["resultedTime"], 1
+			if race.Status == "Paying" {
+				row["IsDivsOfficial"] = 1
+			}
 		}
 		wrap([]map[string]any{row})
 	case "/racepools":
+		if det.Fake {
+			wrap(nil)
+			return
+		}
 		pool := func(seed string) float64 {
 			h, _ := strconv.Atoi(stableID(m.Venue, strconv.Itoa(n), seed))
 			return float64(h%90000) + 5000.25
 		}
 		var resulted any
-		if status(race.Status) == "Finished" {
+		if finished {
 			resulted = d.raceRow(*m, race, now)["resultedTime"]
 		}
 		row := map[string]any{
 			"TabState": "NSW", "TrackId": stableID(m.Venue, "track"), "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky,
 			"BravoCode": m.Bravo, "MeetingID": stableID(m.Date, m.Venue), "Date": isoDay(m.Date), "Auto": "", "LateTipster": "", "RaceID": stableID(m.Date, m.Venue, strconv.Itoa(n)),
-			"RaceNumber": n, "Start": start(race.Start), "LateMail": 0, "NameAAP": strings.ToUpper(race.Name), "updated": now, "UniqueEventId": stableID(m.Venue, strconv.Itoa(n), "evt"),
-			"RaceStatus": status(race.Status), "Distance": race.Distance, "resultedTime": resulted, "DVT": "6" + betting(m.Type),
+			"RaceNumber": n, "Start": startOf(m, race), "LateMail": 0, "NameAAP": strings.ToUpper(race.Name), "updated": now, "UniqueEventId": stableID(m.Venue, strconv.Itoa(n), "evt"),
+			"RaceStatus": status(race.Status), "Distance": race.Distance, "resultedTime": resulted, "DVT": nil,
 		}
-		closed := map[bool]string{true: "Closed", false: "Open"}[status(race.Status) != "Open"]
+		closed := map[bool]string{true: "Open", false: "Closed"}[status(race.Status) == "NotRun"]
 		for _, j := range []string{"Nsw", "Vic", "Qld"} { // the three totes, as in the probe; Quaddie only for NSW
 			row["WinPool"+j], row["WinPoolStatus"+j] = pool("w"+j), closed
 			row["PlacePool"+j], row["Quinella"+j], row["Trifecta"+j], row["Exacta"+j] = pool("p"+j), pool("q"+j), pool("t"+j), pool("e"+j)
 			for _, p := range []string{"Win", "Place", "Quinella", "Trifecta", "Exacta", "Quaddie"} {
-				row[p+"NationalPool"+j], row[p+"ControllingToteId"+j] = "True", "13"
+				row[p+"NationalPool"+j], row[p+"ControllingToteId"+j] = "True", toteID
 			}
 		}
 		row["QuaddieNsw"] = nil
@@ -302,10 +344,19 @@ func (d *digiAPI) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, ru := range det.Runners {
-			rows = append(rows, d.runnerRow(*m, race, ru, pos[ru.Number]))
+			var finishing any // null before the race, 0 for a runner that did not finish, the position for one that did
+			if finished {
+				finishing = pos[ru.Number]
+			}
+			rows = append(rows, d.runnerRow(*m, race, ru, finishing, d.tab.scratchedByEvent(*m, n, ru.Number)))
 		}
 		wrap(rows)
 	case "/racetips":
+		// The real /racetips holds only the form experts' tips, and only for Australian greyhound and thoroughbred races (no harness, nothing overseas).
+		if m.Racing == "T" || !domestic[m.Location] {
+			wrap(nil)
+			return
+		}
 		byNumber := map[int]tabRunner{}
 		for _, ru := range det.Runners {
 			byNumber[ru.Number] = ru
@@ -325,6 +376,9 @@ func (d *digiAPI) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		var rows []map[string]any
 		for _, p := range picks(date, cardMeeting{Type: m.Type, Venue: m.Venue}, cr) {
+			if p.Tipster.Kind != "Form Expert" {
+				continue
+			}
 			ru := byNumber[p.Runner]
 			rows = append(rows, map[string]any{
 				"SRCStatus": "R", "TabState": "NSW", "FOWin": ru.Fixed.Win, "TrackID": stableID(m.Venue, "track"), "TrackName": titleCase(m.Name),
@@ -335,39 +389,10 @@ func (d *digiAPI) serve(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		wrap(rows)
-	case "/raceresults", "/exoticresults":
-		if status(race.Status) != "Finished" {
-			wrap(nil)
-			return
-		}
-		byNumber := map[int]tabRunner{}
-		for _, ru := range det.Runners {
-			byNumber[ru.Number] = ru
-		}
-		var rows []map[string]any
-		for i, place := range det.Results {
-			for _, num := range place {
-				ru := byNumber[num]
-				if r.URL.Path == "/raceresults" {
-					rows = append(rows, map[string]any{"RaceID": stableID(date, m.Venue, strconv.Itoa(n)), "TrackID": stableID(m.Venue, "track"), "MeetingID": stableID(date, m.Venue),
-						"Date": isoDay(date), "LocationCode": m.Sky, "RacingType": m.Racing, "TabState": "NSW", "DVT": "6" + betting(m.Type), "RaceNumber": n,
-						"divline": len(rows) + 1, "pos": i + 1, "Runner": num, "Win": cond(i == 0, ru.Fixed.Win, nil), "Place": ru.Fixed.Place, "Description": ""})
-				} else if i == 0 {
-					rows = append(rows, d.exoticRow(*m, race, "1", "Win", len(rows)+1, strconv.Itoa(num), ru.Fixed.Win))
-				}
-			}
-		}
-		if r.URL.Path == "/exoticresults" {
-			for i, place := range det.Results {
-				if i > 2 {
-					break
-				}
-				for _, num := range place {
-					rows = append(rows, d.exoticRow(*m, race, "2", "Place", len(rows)+1, strconv.Itoa(num), byNumber[num].Fixed.Place))
-				}
-			}
-		}
-		wrap(rows)
+	case "/raceresults":
+		wrap(d.results(*m, race, det))
+	case "/exoticresults":
+		wrap(d.exotics(*m, race, det))
 	}
 }
 
@@ -429,15 +454,18 @@ func (d *digiAPI) raceRow(m digiMeeting, r tabRace, now string) map[string]any {
 		"MeetingID": stableID(m.Date, m.Venue), "Date": isoDay(m.Date), "Auto": "", "LateTipster": "", "RaceID": stableID(m.Date, m.Venue, strconv.Itoa(r.Number)),
 		"RaceNumber": r.Number, "LateMail": 0, "NameAAP": strings.ToUpper(r.Name), "MeetingTabID": "", "TabState": "NSW", "DVT": "6" + betting(m.Type), "TrackConditions": m.Track,
 		"Weather": m.Weather, "Events": "", "RaceTabID": stableID(m.Date, m.Venue, strconv.Itoa(r.Number)), "RaceTabName": strings.ToUpper(r.Name), "Distance": r.Distance,
-		"Start": start(r.Start), "RaceTabStart": start(r.Start), "IsDivsOfficial": st, "MarkedOfficial": st, "PTP": st, "CloseSell": st, "EventStatus": st, "updated": now,
+		"Start": startOf(&m, r), "RaceTabStart": startOf(&m, r), "IsDivsOfficial": st, "MarkedOfficial": st, "PTP": st, "CloseSell": st, "EventStatus": st, "updated": now,
 		"resultedTime": resulted, "DeviceId": 1, "HDDeviceId": 101, "JupiterID": 63, "FrameStore": "FS 1HD", "RaceStatus": st, "ClassConditions": r.Class,
 	}
 }
 
-func (d *digiAPI) runnerRow(m digiMeeting, r tabRace, ru tabRunner, finishing int) map[string]any {
-	srcStatus := "R"
+func (d *digiAPI) runnerRow(m digiMeeting, r tabRace, ru tabRunner, finishing any, lateScratched bool) map[string]any {
+	srcStatus := "R" // R running, S scratched (what the recording already had), L late scratched (a scratching that came after it)
 	if strings.Contains(ru.Fixed.Status, "Scratched") {
-		srcStatus = "S" // guessed: the probe saw only runners that were running
+		srcStatus = "S"
+	}
+	if lateScratched {
+		srcStatus = "L"
 	}
 	row := map[string]any{
 		"TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky, "Date": isoDay(m.Date), "RaceNumber": r.Number,
@@ -451,6 +479,11 @@ func (d *digiAPI) runnerRow(m digiMeeting, r tabRace, ru tabRunner, finishing in
 	for k, v := range toteFlags() {
 		row[k] = v
 	}
+	if srcStatus != "R" { // a scratched runner keeps its rating and its fixed prices (stale) but has no tote price
+		for _, k := range []string{"NSWWin", "NSWPlace", "VICWin", "VICPlace", "QLDWin", "QLDPlace"} {
+			row[k] = 0
+		}
+	}
 	return row
 }
 
@@ -458,7 +491,7 @@ func (d *digiAPI) runnerRow(m digiMeeting, r tabRace, ru tabRunner, finishing in
 func toteFlags() map[string]any {
 	out := map[string]any{}
 	for _, j := range []string{"VIC", "NSW", "QLD"} {
-		out["NationalToteRace"+j], out["ControllingToteId"+j] = "True", "13"
+		out["NationalToteRace"+j], out["ControllingToteId"+j] = "True", toteID
 	}
 	return out
 }
@@ -468,6 +501,6 @@ func (d *digiAPI) exoticRow(m digiMeeting, r tabRace, productID, product string,
 		"TrackID": stableID(m.Venue, "track"), "MeetingID": stableID(m.Date, m.Venue), "Date": isoDay(m.Date), "LocationCode": m.Sky, "RacingType": m.Racing, "TabState": "NSW",
 		"DVT": "6" + betting(m.Type), "RaceNumber": r.Number, "WageringProductCodeId": productID, "WageringProduct": product,
 		"divId": stableID(m.Date, m.Venue, strconv.Itoa(r.Number), product, selection), "PoolId": stableID(m.Date, m.Venue, strconv.Itoa(r.Number), product),
-		"DividendNumber": line, "DividendStatus": "Final", "SelectionsString": selection, "Amount": amount,
+		"DividendNumber": line, "DividendStatus": map[bool]string{true: "Interim", false: "Final"}[r.Status == "Interim"], "SelectionsString": selection, "Amount": amount,
 	}
 }

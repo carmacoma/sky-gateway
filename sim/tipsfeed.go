@@ -22,6 +22,7 @@ type tipsterDef struct{ Name, Kind string }
 var simTipsters = []tipsterDef{
 	{"Sim Calla", "RaceCallers"},
 	{"Sim Callb", "RaceCallers"},
+	{"Sim Callc", "Race Caller"}, // one tipster of the real feed is spelled this way (2026-10-26)
 	{"Sim Forma", "Form Expert"},
 	{"Sim Formb", "Form Expert"},
 	{"Sim Brand", "Form Expert"},
