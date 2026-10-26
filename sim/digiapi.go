@@ -206,8 +206,11 @@ func (d *digiAPI) serve(w http.ResponseWriter, r *http.Request) {
 		if rows == nil {
 			rows = []map[string]any{}
 		}
-		if srv == "b" {
-			serverB(r.URL.Path, rows)
+		if srv == "b" || srv == "c" || srv == "d" {
+			serverVariant(srv, r.URL.Path, rows)
+			if srv == "c" && r.URL.Path == "/races-schedule-by-channel" && len(rows) > 0 && rows[len(rows)-1] == nil {
+				rows = rows[:len(rows)-1] // shiftSchedule marked the race it dropped
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{key: rows})
 	}
@@ -433,7 +436,7 @@ func (r tabRace) scratchedOf(tab *tabAPI, m digiMeeting) []int {
 func (d *digiAPI) meetingRow(m digiMeeting, now string) map[string]any {
 	status := "Open"
 	return map[string]any{
-		"VenueName": strings.ToUpper(m.Name), "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "SkyTrackCode": m.Sky, "Abbrev": titleCase(m.Name),
+		"VenueName": nil, "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "SkyTrackCode": m.Sky, "Abbrev": titleCase(m.Name),
 		"MeetingID": stableID(m.Date, m.Venue), "TrackID": stableID(m.Venue, "track"), "Date": isoDay(m.Date), "StatCode": "", "Weather": m.Weather, "TrackConditions": m.Track,
 		"Auto": "", "LateTipster": "", "rail": "", "MeetingTabId": "", "TabState": "NSW", "DVT": "6" + betting(m.Type), "TabName": strings.ToUpper(m.Name),
 		"TabTrackConditions": nil, "TabWeather": nil, "Events": "", "LocationCode": m.Sky, "DisplayBettingCode": betting(m.Type), "MeetingStatus": status, "updated": now,
