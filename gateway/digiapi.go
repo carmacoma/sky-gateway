@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/json"
+	"hash/crc32"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -16,8 +20,12 @@ import (
 // the portal's scripts/digiapi-crawl.mjs is where they were found out), so nothing can ask it anything else.
 type digiUpstream struct {
 	base     *url.URL
-	ttl      time.Duration
+	ttl      time.Duration // the answer's lifetime when a race is near; the others are longer or shorter (see TTL)
 	interval time.Duration
+
+	mu      sync.Mutex
+	races   map[digiRaceKey]map[string]digiRaceInfo // what the answers seen so far say about each race, by racing type
+	learned map[string]uint32                       // the checksum of the last answer learned from, by URL, so a cached answer is not read again
 }
 
 // newDigiUpstream returns nil for an address that is not an http(s) URL.
@@ -27,7 +35,7 @@ func newDigiUpstream(raw string, ttl, interval time.Duration) *digiUpstream {
 		return nil
 	}
 	u.Path, u.RawQuery = "", ""
-	return &digiUpstream{base: u, ttl: ttl, interval: interval}
+	return &digiUpstream{base: u, ttl: ttl, interval: interval, races: map[digiRaceKey]map[string]digiRaceInfo{}, learned: map[string]uint32{}}
 }
 
 var (
@@ -59,12 +67,11 @@ var (
 	}
 )
 
-func (d *digiUpstream) Name() string                                { return "digiapi" }
-func (d *digiUpstream) Label() string                               { return "Data-DigiAPI" }
-func (d *digiUpstream) RPS() int                                    { return 1 }
-func (d *digiUpstream) Interval() time.Duration                     { return d.interval }
-func (d *digiUpstream) TTL(string, []byte, time.Time) time.Duration { return d.ttl }
-func (d *digiUpstream) RewriteLinks(body []byte, _ string) []byte   { return body }
+func (d *digiUpstream) Name() string                              { return "digiapi" }
+func (d *digiUpstream) Label() string                             { return "Data-DigiAPI" }
+func (d *digiUpstream) RPS() int                                  { return 1 }
+func (d *digiUpstream) Interval() time.Duration                   { return d.interval }
+func (d *digiUpstream) RewriteLinks(body []byte, _ string) []byte { return body }
 
 // Resolve serves a listed path to a full caller, with only the parameters the API takes, each checked and in a fixed order (so one question is one
 // cache entry however the caller wrote it).
@@ -91,4 +98,152 @@ func (d *digiUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) 
 	u.Path = p
 	u.RawQuery = strings.Join(keep, "&")
 	return u.String(), false, true
+}
+
+// How long an answer is worth, by how near its race is. The one call in five seconds is spent where it matters: a race hours away barely changes, one
+// about to start changes constantly, and a finished one is done. d.ttl (DIGIAPI_SECONDS, 30 s) is the lifetime for a race that is near; the others are
+// variables so tests can shrink them.
+var (
+	digiFarTTL    = 10 * time.Minute // the race is more than an hour away
+	digiMidTTL    = 2 * time.Minute  // 15 minutes to an hour away, or finished
+	digiClosedTTL = 10 * time.Second // betting is closed or the start has passed: the result is the one thing that matters, and it is soon
+	digiDoneTTL   = 30 * time.Minute // dividends final: nothing changes again
+	digiFarAfter  = 60 * time.Minute
+	digiMidAfter  = 15 * time.Minute
+)
+
+// The questions about one race: only these are worth more or less by the race's time.
+var digiRacePath = regexp.MustCompile(`^/(racedetails|racerunners|racetips|raceresults|exoticresults|racepools)$`)
+
+type digiRaceKey struct {
+	date, loc string
+	n         int
+}
+
+type digiRaceInfo struct {
+	start  time.Time
+	status string // NotRun, Running, Finished
+}
+
+// TTL says how long a copy of u is good for, given what it contains. The day-wide questions (the meetings, the races of a meeting, the schedule, the
+// rundown) are worth d.ttl; a question about one race is worth what the race's start and status make it. The start and status are read from the
+// answers that carry them (/races, /racedetails, /racepools), as they are cached, so a race nothing has been seen of yet is also worth d.ttl.
+func (d *digiUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
+	p, err := url.Parse(u)
+	if err != nil {
+		return d.ttl
+	}
+	switch p.Path {
+	case "/races", "/racedetails", "/racepools":
+		if body != nil {
+			d.learn(u, p, body)
+		}
+	}
+	if !digiRacePath.MatchString(p.Path) {
+		return d.ttl
+	}
+	q := p.Query()
+	n, err := strconv.Atoi(q.Get("raceNumber"))
+	if err != nil {
+		return d.ttl
+	}
+	info, ok := d.info(digiRaceKey{q.Get("date"), q.Get("locationCode"), n}, q.Get("racingType"))
+	if !ok {
+		return d.ttl
+	}
+	switch info.status {
+	case "Running":
+		return min(digiClosedTTL, d.ttl)
+	case "Finished":
+		if p.Path == "/exoticresults" && body != nil {
+			// the dividends are interim until the label says Final; an empty answer is a race with none
+			if strings.Contains(string(body), `"Interim"`) {
+				return d.ttl
+			}
+			if strings.Contains(string(body), `"Final"`) {
+				return max(digiDoneTTL, d.ttl)
+			}
+		}
+		if p.Path == "/racetips" {
+			return max(digiDoneTTL, d.ttl)
+		}
+		return max(digiMidTTL, d.ttl)
+	}
+	switch until := info.start.Sub(now); {
+	case until <= 0:
+		return min(digiClosedTTL, d.ttl)
+	case until > digiFarAfter:
+		return max(digiFarTTL, d.ttl)
+	case until > digiMidAfter:
+		return max(digiMidTTL, d.ttl)
+	}
+	return d.ttl
+}
+
+// info is what is known of a race. Two meetings can share a location code (Dubbo's greyhounds and harness); without a racing type in the question the
+// soonest of them is taken, which is the shortest lifetime.
+func (d *digiUpstream) info(k digiRaceKey, racingType string) (digiRaceInfo, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	by := d.races[k]
+	if racingType != "" {
+		i, ok := by[racingType]
+		return i, ok
+	}
+	var best digiRaceInfo
+	found := false
+	for _, i := range by {
+		if !found || i.start.Before(best.start) {
+			best, found = i, true
+		}
+	}
+	return best, found
+}
+
+// learn reads the starts and statuses out of an answer that has them. Start is a true instant here (with Z or +11:00), unlike /rundown's ReceivedStartTime.
+func (d *digiUpstream) learn(u string, p *url.URL, body []byte) {
+	sum := crc32.ChecksumIEEE(body)
+	d.mu.Lock()
+	if d.learned[u] == sum {
+		d.mu.Unlock()
+		return
+	}
+	d.mu.Unlock()
+	var w map[string][]struct {
+		Date   string `json:"Date"`
+		Loc    string `json:"LocationCode"`
+		N      int    `json:"RaceNumber"`
+		Typ    string `json:"RacingType"`
+		Start  string `json:"Start"`
+		Status string `json:"RaceStatus"`
+		Event  string `json:"EventStatus"`
+	}
+	if json.Unmarshal(body, &w) != nil {
+		return
+	}
+	day := p.Query().Get("date")
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.learned[u] = sum
+	for _, rows := range w {
+		for _, r := range rows {
+			start, err := time.Parse(time.RFC3339, r.Start)
+			if err != nil || r.Loc == "" || r.N == 0 {
+				continue
+			}
+			date := day
+			if len(r.Date) >= 10 {
+				date = r.Date[:10]
+			}
+			status := r.Status
+			if status == "" {
+				status = r.Event
+			}
+			k := digiRaceKey{date, r.Loc, r.N}
+			if d.races[k] == nil {
+				d.races[k] = map[string]digiRaceInfo{}
+			}
+			d.races[k][r.Typ] = digiRaceInfo{start: start, status: status}
+		}
+	}
 }

@@ -24,7 +24,7 @@ type Config struct {
 	FeedURL    string        // TIPS_FEED_URL: the third-party tips feed (see tipsfeed.go); empty leaves it out
 	FeedTTL    time.Duration // TIPS_FEED_SECONDS: how long a copy of it is reused
 	DigiURL    string        // DIGIAPI_URL: Sky's Data-DigiAPI (see digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; empty leaves it out
-	DigiTTL    time.Duration // DIGIAPI_SECONDS: how long a copy of an answer is reused
+	DigiTTL    time.Duration // DIGIAPI_SECONDS: how long a copy of an answer is reused for a race that is near (a race far away is kept longer, a closed one shorter; see TTL in digiapi.go)
 	DigiGap    time.Duration // DIGIAPI_INTERVAL_MS: the least time between two calls to it (5000 until the API allowed more; 200 is five a second)
 }
 
