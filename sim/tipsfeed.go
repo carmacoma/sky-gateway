@@ -4,6 +4,7 @@ import (
 	"hash/fnv"
 	"math/rand"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -47,9 +48,11 @@ type tipRow struct {
 }
 
 type tipMessage struct {
-	Action string   `json:"Action"`
-	Type   string   `json:"Type"`
-	Body   []tipRow `json:"Body"`
+	Action         string   `json:"Action"`
+	Type           string   `json:"Type"`
+	TotalAvailable int      `json:"TotalAvailable"`
+	Returned       int      `json:"Returned"`
+	Body           []tipRow `json:"Body"`
 }
 
 type tipsFeedAPI struct {
@@ -64,9 +67,11 @@ func newTipsFeed(tab *tabAPI, maxMeetings int) *tipsFeedAPI {
 func (f *tipsFeedAPI) Name() string          { return "tipsfeed" }
 func (f *tipsFeedAPI) Match(p string) bool   { return p == "/ott-tips" }
 func (f *tipsFeedAPI) Handler() http.Handler { return http.HandlerFunc(f.serve) }
-func (f *tipsFeedAPI) Empty() string         { return `[{"Action":"Insert","Type":"Tips","Body":[]}]` }
-func (f *tipsFeedAPI) Reset()                {}
-func (f *tipsFeedAPI) Apply(e Event) error   { return &unsupported{api: "tipsfeed", kind: e.Kind} }
+func (f *tipsFeedAPI) Empty() string {
+	return `[{"Action":"Insert","Type":"Tips","TotalAvailable":0,"Returned":0,"Body":[]}]`
+}
+func (f *tipsFeedAPI) Reset()              {}
+func (f *tipsFeedAPI) Apply(e Event) error { return &unsupported{api: "tipsfeed", kind: e.Kind} }
 func (f *tipsFeedAPI) Info() map[string]any {
 	c := f.tab.card()
 	rows := 0
@@ -91,7 +96,16 @@ func (f *tipsFeedAPI) serve(w http.ResponseWriter, r *http.Request) {
 	for _, rows := range f.rows(c) {
 		body = append(body, rows...)
 	}
-	writeJSON(w, http.StatusOK, []tipMessage{{Action: "Insert", Type: "Tips", Body: body}})
+	// The real feed pages its answer (seen on 2026-10-26): without limit= it sends ONE row, and says how many are available.
+	limit := 1
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
+		limit = n
+	}
+	total := len(body)
+	if len(body) > limit {
+		body = body[:limit]
+	}
+	writeJSON(w, http.StatusOK, []tipMessage{{Action: "Insert", Type: "Tips", TotalAvailable: total, Returned: len(body), Body: body}})
 }
 
 // tipPick is one tipster's pick for a place in a race.

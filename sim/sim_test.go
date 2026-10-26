@@ -60,7 +60,7 @@ func TestEachAPIIsServedAtItsRealPaths(t *testing.T) {
 	if got := raceStatuses(t, h); got[0] != "Normal" {
 		t.Fatalf("tab meetings: %v", got)
 	}
-	for _, p := range []string{"/ott-tips?server=c&legacy=0&asjson=true", "/meetings?date=2026-10-24&tabState=NSW&server=c"} {
+	for _, p := range []string{"/ott-tips?server=c&legacy=0&asjson=true&limit=5000", "/meetings?date=2026-10-24&tabState=NSW&server=c"} {
 		if rec := do(h, "GET", p, ""); rec.Code != 200 {
 			t.Errorf("%s: %d", p, rec.Code)
 		}

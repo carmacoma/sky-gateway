@@ -10,7 +10,7 @@ import (
 
 func feedRows(t *testing.T, h http.Handler) []tipRow {
 	t.Helper()
-	rec := do(h, "GET", "/ott-tips?server=c&legacy=0&asjson=true", "")
+	rec := do(h, "GET", "/ott-tips?server=c&legacy=0&asjson=true&limit=5000", "")
 	var msgs []tipMessage
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &msgs) != nil || len(msgs) != 1 || msgs[0].Action != "Insert" || msgs[0].Type != "Tips" {
 		t.Fatalf("tips feed: %d %s", rec.Code, rec.Body)
@@ -254,5 +254,30 @@ func TestTheRaceFormIsBuiltFromTheRunners(t *testing.T) {
 	}
 	if rec := do(h, "GET", "/v1/tab-info-service/racing/dates/2026-10-24/meetings/R/NOPE/races/1/form?jurisdiction=NSW", ""); rec.Code != 404 {
 		t.Errorf("a race with no detail has no form: %d", rec.Code)
+	}
+}
+
+// The real feed pages its answer (2026-10-26): with no limit it sends one row and says how many there are; limit=5000 sends them all.
+func TestTipsFeedPagesLikeTheRealOne(t *testing.T) {
+	_, _, h := testSim(t)
+	type msg struct {
+		TotalAvailable int
+		Returned       int
+		Body           []map[string]any
+	}
+	read := func(q string) msg {
+		rec := do(h, "GET", "/ott-tips"+q, "")
+		var list []msg
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list) != 1 {
+			t.Fatalf("%q: %v %s", q, err, rec.Body.String())
+		}
+		return list[0]
+	}
+	one, all := read("?server=a&legacy=0&asjson=true"), read("?server=a&legacy=0&asjson=true&limit=5000")
+	if len(one.Body) != 1 || one.Returned != 1 || one.TotalAvailable != len(all.Body) || len(all.Body) < 10 {
+		t.Errorf("no limit: %d rows, returned %d of %d; limit 5000: %d rows", len(one.Body), one.Returned, one.TotalAvailable, len(all.Body))
+	}
+	if all.Returned != all.TotalAvailable || len(read("?limit=3").Body) != 3 {
+		t.Errorf("limit: returned %d of %d", all.Returned, all.TotalAvailable)
 	}
 }
