@@ -412,9 +412,6 @@ func TestDigiSchedulePerTrackWithTheTimeTrap(t *testing.T) {
 	if rows[0]["RaceId"] != fmt.Sprintf("2026-10-24|NSW|KEG|R|1|%v|KGR", rows[0]["DeviceId"]) || rows[0]["HDDeviceId"].(float64) != rows[0]["DeviceId"].(float64)+100 {
 		t.Errorf("ids: %v %v %v", rows[0]["RaceId"], rows[0]["DeviceId"], rows[0]["HDDeviceId"])
 	}
-	if _, rd := digiGet(t, h, "/rundown"+digiQ+"&before=720&after=720"); len(rd["Rundown"]) != 0 {
-		t.Errorf("a rundown asked with a window answered empty on the real API every time: %+v", rd)
-	}
 }
 
 // Both start formats occur in the real answers: UTC with a Z, and Sydney local time with its offset.
@@ -620,5 +617,20 @@ func TestDigiMeetingCodes(t *testing.T) {
 				t.Errorf("overseas greyhound meeting: %v", m)
 			}
 		}
+	}
+}
+
+// The rundown lists the races within the window around now, on any card, with the real answer's clock quirks (2026-10-26).
+func TestDigiRundownWindow(t *testing.T) {
+	_, tab, h := digiSim(t)
+	// the rundown: the races within the window around now, any card, with the real answer's clock quirks (2026-10-26)
+	tab.now = func() time.Time { return time.Date(2026, 10, 24, 3, 10, 0, 0, time.UTC) }
+	_, rd := digiGet(t, h, "/rundown?date=2026-10-24&tabState=VIC&server=a&before=20&after=20")
+	if len(rd["Rundown"]) != 1 || rd["Rundown"][0]["RaceNumber"] != float64(1) || rd["Rundown"][0]["TabState"] != "VIC" || rd["Rundown"][0]["RaceTabStart"] != "2026-10-24T14:00:00.000Z" ||
+		rd["Rundown"][0]["ReceivedStartTime"] != "2026-10-24T03:00:00Z" || rd["Rundown"][0]["updated"] != "2026-10-24T14:10:00.000Z" {
+		t.Errorf("rundown: %+v", rd)
+	}
+	if _, wide := digiGet(t, h, "/rundown?date=2026-10-24&tabState=VIC&server=a&before=60&after=60"); len(wide["Rundown"]) != 2 {
+		t.Errorf("a wider window has both races: %+v", wide)
 	}
 }

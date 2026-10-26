@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"hash/fnv"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -239,28 +240,50 @@ func (d *digiAPI) schedule(meetings []digiMeeting, q interface{ Get(string) stri
 	return rows
 }
 
-// rundown is /rundown. Asked with before and after it has answered empty every time it was tried on the real API (even with a 12 hour window); asked without
-// them it gave the races within 20 minutes of now.
+// rundown is /rundown: every race, on any card, that starts within `before` and `after` minutes (20 and 20 unless asked) of now, finished ones included, in
+// start order (seen 2026-10-26, asked at 17:19 with tabState VIC: Wangaratta, Queanbeyan, Newcastle and overseas rows together; TabState on each row is the card
+// asked for). Its clock times follow the other DigiAPI answers: `RaceTabStart` and `updated` are Sydney local time labelled Z; `ReceivedStartTime` is the real UTC
+// clock time, labelled Z for Australian and Japanese meetings and +11:00 (wrongly) for the rest, which also have no `SourceEventStatus`.
 func (d *digiAPI) rundown(meetings []digiMeeting, q interface{ Get(string) string }) []map[string]any {
-	if q.Get("before") != "" && q.Get("after") != "" {
-		return nil
+	window := func(name string) time.Duration {
+		if n, err := strconv.Atoi(q.Get(name)); err == nil && n >= 0 {
+			return time.Duration(n) * time.Minute
+		}
+		return 20 * time.Minute
 	}
+	before, after := window("before"), window("after")
 	now := d.tab.now()
-	var rows []map[string]any
+	const local = "2006-01-02T15:04:05.000Z"
+	type entry struct {
+		at  time.Time
+		row map[string]any
+	}
+	var found []entry
 	for _, m := range meetings {
+		oversea := !domestic[m.Location] && m.Location != "JPN"
 		for _, r := range m.Races {
 			t, err := time.Parse(time.RFC3339, r.Start)
-			if err != nil || t.Before(now.Add(-20*time.Minute)) || t.After(now.Add(20*time.Minute)) {
+			if err != nil || t.Before(now.Add(-before)) || t.After(now.Add(after)) {
 				continue
 			}
-			rows = append(rows, map[string]any{
-				"TrackID": stableID(m.Venue, "track"), "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky, "BravoCode": m.Bravo,
+			received, source := t.UTC().Format("2006-01-02T15:04:05Z"), any(r.Status)
+			if oversea {
+				received, source = t.UTC().Format("2006-01-02T15:04:05")+"+11:00", nil
+			}
+			track, _ := strconv.Atoi(stableID(m.Venue, "track"))
+			found = append(found, entry{t, map[string]any{
+				"TrackID": track, "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky, "BravoCode": m.Bravo,
 				"MeetingID": stableID(m.Date, m.Venue), "Date": isoDay(m.Date), "Auto": "", "LateTipster": "", "RaceID": stableID(m.Date, m.Venue, strconv.Itoa(r.Number)),
-				"RaceNumber": r.Number, "ReceivedStartTime": start(r.Start), "LateMail": 0, "NameAAP": strings.ToUpper(r.Name), "MeetingTabID": "", "TabState": "NSW",
+				"RaceNumber": r.Number, "ReceivedStartTime": received, "LateMail": 0, "NameAAP": strings.ToUpper(r.Name), "MeetingTabID": "", "TabState": strings.ToUpper(q.Get("tabState")),
 				"DVT": dvt(m), "TrackConditions": m.Track, "Weather": m.Weather, "Events": "", "RaceTabName": strings.ToUpper(r.Name), "Distance": r.Distance,
-				"RaceTabStart": startOf(&m, r), "EventStatus": status(r.Status), "SourceEventStatus": r.Status, "updated": now.UTC().Format("2006-01-02T15:04:05.000Z"),
-			})
+				"RaceTabStart": t.In(sydney).Format(local), "EventStatus": status(r.Status), "SourceEventStatus": source, "updated": now.In(sydney).Format(local),
+			}})
 		}
+	}
+	sort.SliceStable(found, func(i, j int) bool { return found[i].at.Before(found[j].at) })
+	rows := make([]map[string]any, len(found))
+	for i, e := range found {
+		rows[i] = e.row
 	}
 	return rows
 }
