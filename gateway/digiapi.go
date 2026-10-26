@@ -22,6 +22,9 @@ type digiUpstream struct {
 	base     *url.URL
 	ttl      time.Duration // the answer's lifetime when a race is near; the others are longer or shorter (see TTL)
 	interval time.Duration
+	// resultGap, when set, is how often /raceresults of a race that is closed and has no result yet may be asked (DIGIAPI_RESULT_MS): the time between a
+	// race closing and its result showing is the one that matters, so those calls are paced apart from the others, and kept that briefly.
+	resultGap time.Duration
 
 	mu      sync.Mutex
 	races   map[digiRaceKey]map[string]digiRaceInfo // what the answers seen so far say about each race, by racing type
@@ -151,6 +154,14 @@ func (d *digiUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 	if !ok {
 		return d.ttl
 	}
+	if p.Path == "/raceresults" && d.resultGap > 0 {
+		if digiResulted.Match(body) {
+			return max(digiMidTTL, d.ttl) // the result is in: the positions and dividends do not change
+		}
+		if d.awaitingResult(info, now) {
+			return d.resultGap
+		}
+	}
 	switch info.status {
 	case "Running":
 		return min(digiClosedTTL, d.ttl)
@@ -246,4 +257,34 @@ func (d *digiUpstream) learn(u string, p *url.URL, body []byte) {
 			d.races[k][r.Typ] = digiRaceInfo{start: start, status: status}
 		}
 	}
+}
+
+// digiResulted matches a /raceresults answer with a runner in a position (before the result it is one row of nulls).
+var digiResulted = regexp.MustCompile(`"Runner":\s*\d`)
+
+// awaitingResult says whether a race is between closing and its result: it is running, or its start has passed and it is not finished.
+func (d *digiUpstream) awaitingResult(info digiRaceInfo, now time.Time) bool {
+	return info.status == "Running" || (info.status != "Finished" && !info.start.After(now))
+}
+
+// Pace gives /raceresults of a race that is awaiting its result its own limiter, at resultGap, so that those calls neither wait behind the others nor
+// slow them. Everything else is paced as before.
+func (d *digiUpstream) Pace(u string) (string, time.Duration) {
+	if d.resultGap <= 0 {
+		return "", 0
+	}
+	p, err := url.Parse(u)
+	if err != nil || p.Path != "/raceresults" {
+		return "", 0
+	}
+	q := p.Query()
+	n, err := strconv.Atoi(q.Get("raceNumber"))
+	if err != nil {
+		return "", 0
+	}
+	info, ok := d.info(digiRaceKey{q.Get("date"), q.Get("locationCode"), n}, q.Get("racingType"))
+	if !ok || !d.awaitingResult(info, time.Now()) {
+		return "", 0
+	}
+	return "result", d.resultGap
 }

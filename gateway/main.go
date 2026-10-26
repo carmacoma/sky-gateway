@@ -51,8 +51,9 @@ func main() {
 	}
 
 	if d := newDigiUpstream(cfg.DigiURL, cfg.DigiTTL, cfg.DigiGap); d != nil {
+		d.resultGap = cfg.DigiResult
 		add(d)
-		feed += fmt.Sprintf(", %s=%s (one call every %s at most)", d.Name(), d.base.Host, cfg.DigiGap)
+		feed += fmt.Sprintf(", %s=%s (one call every %s at most%s)", d.Name(), d.base.Host, cfg.DigiGap, resultNote(cfg.DigiResult))
 	}
 
 	mode := "live"
@@ -61,4 +62,12 @@ func main() {
 	}
 	log.Printf("config: %s, %d clients, %s=%s (%d requests/s)%s, cache %s", mode, len(cfg.Clients), tab.Name(), cfg.TabRoot, cfg.TabRPS, feed, cfg.DataDir)
 	hub.Serve(ctx, cfg.Addr)
+}
+
+// resultNote says in the start-up line what DIGIAPI_RESULT_MS does, if it is set.
+func resultNote(gap time.Duration) string {
+	if gap <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("; a race's result is asked for every %s once it has closed", gap)
 }

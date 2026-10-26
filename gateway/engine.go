@@ -37,6 +37,7 @@ type Engine struct {
 	missing  map[string]time.Time // upstream 404s, so a bad URL isn't asked again for a while
 	rejected map[string]rejection // upstream 400, 401, 410 and 422 answers, remembered the same way
 	nextSlot time.Time            // limiter: when the next request may go out
+	slots    map[string]time.Time // when the next request of a class the upstream paces separately (see Pacer) may go out
 	br       breaker
 
 	retryWait   time.Duration // pause before the first retry; doubles for the second
@@ -369,7 +370,7 @@ func (g *Engine) fetchUpstream(ctx context.Context, u string) (*gwEntry, error) 
 			case <-time.After(time.Duration(attempt) * g.retryWait):
 			}
 		}
-		if werr := g.wait(ctx); werr != nil {
+		if werr := g.wait(ctx, u); werr != nil {
 			return nil, werr
 		}
 		var body []byte
@@ -386,19 +387,41 @@ func (g *Engine) fetchUpstream(ctx context.Context, u string) (*gwEntry, error) 
 	return nil, err
 }
 
+// Pacer is an upstream that spaces some of its requests on their own, apart from the rest: Pace says, for a URL, the class it belongs to ("" for the
+// ordinary one) and the gap after a request of that class. Each class has its own limiter, so the requests of one never wait behind another's.
+type Pacer interface {
+	Pace(u string) (class string, gap time.Duration)
+}
+
 // wait blocks until the limiter lets another request go out.
-func (g *Engine) wait(ctx context.Context) error {
+func (g *Engine) wait(ctx context.Context, u string) error {
 	gap := time.Second / time.Duration(max(g.up.RPS(), 1))
 	if iv, ok := g.up.(interface{ Interval() time.Duration }); ok && iv.Interval() > 0 {
 		gap = iv.Interval() // an upstream that allows fewer than one request a second says so as a gap
 	}
+	class := ""
+	if pc, ok := g.up.(Pacer); ok {
+		if c, pg := pc.Pace(u); c != "" && pg > 0 {
+			class, gap = c, pg
+		}
+	}
 	g.mu.Lock()
 	now := time.Now()
 	slot := g.nextSlot
+	if class != "" {
+		slot = g.slots[class]
+	}
 	if slot.Before(now) {
 		slot = now
 	}
-	g.nextSlot = slot.Add(gap)
+	if class == "" {
+		g.nextSlot = slot.Add(gap)
+	} else {
+		if g.slots == nil {
+			g.slots = map[string]time.Time{}
+		}
+		g.slots[class] = slot.Add(gap)
+	}
 	g.mu.Unlock()
 	if d := slot.Sub(now); d > 0 {
 		select {
