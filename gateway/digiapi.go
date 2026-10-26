@@ -158,7 +158,7 @@ func (d *digiUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 		if digiResulted.Match(body) {
 			return max(digiMidTTL, d.ttl) // the result is in: the positions and dividends do not change
 		}
-		if d.awaitingResult(info, now) {
+		if d.awaitingResult(info) {
 			return d.resultGap / 2 // half the gap: a caller that asks once a gap finds the last answer stale, and the limiter (resultGap) sets the pace
 		}
 	}
@@ -182,7 +182,7 @@ func (d *digiUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 	}
 	switch until := info.start.Sub(now); {
 	case until <= 0:
-		return min(digiClosedTTL, d.ttl)
+		return d.ttl // open and past its start: a late race, not one awaiting a result
 	case until > digiFarAfter:
 		return max(digiFarTTL, d.ttl)
 	case until > digiMidAfter:
@@ -262,9 +262,9 @@ func (d *digiUpstream) learn(u string, p *url.URL, body []byte) {
 // digiResulted matches a /raceresults answer with a runner in a position (before the result it is one row of nulls).
 var digiResulted = regexp.MustCompile(`"Runner":\s*\d`)
 
-// awaitingResult says whether a race is between closing and its result: it is running, or its start has passed and it is not finished.
-func (d *digiUpstream) awaitingResult(info digiRaceInfo, now time.Time) bool {
-	return info.status == "Running" || (info.status != "Finished" && !info.start.After(now))
+// awaitingResult says whether a race is between closing and its result: it is running. A race that is open but past its start is only late.
+func (d *digiUpstream) awaitingResult(info digiRaceInfo) bool {
+	return info.status == "Running"
 }
 
 // Pace gives /raceresults of a race that is awaiting its result its own limiter, at resultGap, so that those calls neither wait behind the others nor
@@ -283,7 +283,7 @@ func (d *digiUpstream) Pace(u string) (string, time.Duration) {
 		return "", 0
 	}
 	info, ok := d.info(digiRaceKey{q.Get("date"), q.Get("locationCode"), n}, q.Get("racingType"))
-	if !ok || !d.awaitingResult(info, time.Now()) {
+	if !ok || !d.awaitingResult(info) {
 		return "", 0
 	}
 	return "result", d.resultGap
