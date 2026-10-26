@@ -25,6 +25,7 @@ type Config struct {
 	FeedTTL    time.Duration // TIPS_FEED_SECONDS: how long a copy of it is reused
 	DigiURL    string        // DIGIAPI_URL: Sky's Data-DigiAPI (see digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; empty leaves it out
 	DigiTTL    time.Duration // DIGIAPI_SECONDS: how long a copy of an answer is reused for a race that is near (a race far away is kept longer, a closed one shorter; see TTL in digiapi.go)
+	DigiResult time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
 	DigiGap    time.Duration // DIGIAPI_INTERVAL_MS: the least time between two calls to it (5000 until the API allowed more; 200 is five a second)
 }
 
@@ -44,6 +45,7 @@ func loadConfig() (Config, error) {
 		FeedTTL:    time.Duration(envInt("TIPS_FEED_SECONDS", 30)) * time.Second,
 		DigiURL:    env("DIGIAPI_URL", ""),
 		DigiTTL:    time.Duration(envInt("DIGIAPI_SECONDS", 30)) * time.Second,
+		DigiResult: time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
 		DigiGap:    time.Duration(envInt("DIGIAPI_INTERVAL_MS", 5000)) * time.Millisecond,
 	}
 	if c.FeedURL != "" && newFeedUpstream(c.FeedURL, c.FeedTTL, 1) == nil {

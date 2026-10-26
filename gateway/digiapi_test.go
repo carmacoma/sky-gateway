@@ -146,3 +146,70 @@ func TestDigiTTLFollowsTheRace(t *testing.T) {
 		t.Errorf("closed with a one hour base: %v", got)
 	}
 }
+
+// With DIGIAPI_RESULT_MS set, /raceresults of a race that is closed and has no result is kept that briefly; once a runner is in a position it is done.
+func TestDigiResultTTLWhileAwaitingTheResult(t *testing.T) {
+	now := time.Now() // Pace reads the clock itself
+	races := []byte(`{"Races":[{"Date":"2026-10-26T00:00:00.000Z","LocationCode":"NEW","RaceNumber":1,"RacingType":"R","Start":"` + now.Add(-2*time.Minute).Format(time.RFC3339) + `","RaceStatus":"Running"},` +
+		`{"Date":"2026-10-26T00:00:00.000Z","LocationCode":"NEW","RaceNumber":2,"RacingType":"R","Start":"` + now.Add(10*time.Minute).Format(time.RFC3339) + `","RaceStatus":"NotRun"}]}`)
+	results := func(n string) string {
+		return "https://digi.example/raceresults?date=2026-10-26&locationCode=NEW&raceNumber=" + n + "&racingType=R&server=a&tabState=NSW"
+	}
+	list := "https://digi.example/races?date=2026-10-26&locationCode=NEW&server=a&tabState=NSW"
+	for _, on := range []bool{false, true} {
+		d := newDigiUpstream("https://digi.example", 30*time.Second, 5*time.Second)
+		if on {
+			d.resultGap = 500 * time.Millisecond
+		}
+		d.TTL(list, races, now)
+		want, class := digiClosedTTL, ""
+		if on {
+			want, class = 500*time.Millisecond, "result"
+		}
+		if got := d.TTL(results("1"), []byte(`{"Resultdivs":[{"pos":1,"Runner":null}]}`), now); got != want {
+			t.Errorf("on=%v awaiting the result: %v, want %v", on, got, want)
+		}
+		if c, _ := d.Pace(results("1")); c != class {
+			t.Errorf("on=%v pace class %q, want %q", on, c, class)
+		}
+		if on {
+			if got := d.TTL(results("1"), []byte(`{"Resultdivs":[{"pos":1,"Runner":8,"Win":3.5}]}`), now); got != digiMidTTL {
+				t.Errorf("resulted: %v", got)
+			}
+			if got := d.TTL(results("2"), nil, now); got != 30*time.Second {
+				t.Errorf("a race ten minutes away is not awaiting a result: %v", got)
+			}
+			if c, _ := d.Pace(results("2")); c != "" {
+				t.Errorf("a race not yet started is paced as the rest: %q", c)
+			}
+		}
+	}
+}
+
+// The calls for a result go out at their own gap, and neither wait behind the other calls nor hold them up.
+func TestDigiResultCallsHaveTheirOwnLimiter(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"Resultdivs":[]}`)) }))
+	defer api.Close()
+	up := newDigiUpstream(api.URL, time.Minute, 600*time.Millisecond)
+	up.resultGap = 40 * time.Millisecond
+	now := time.Now()
+	up.TTL(api.URL+"/races?date=2026-10-26&locationCode=NEW&server=a&tabState=NSW", []byte(`{"Races":[{"Date":"2026-10-26T00:00:00.000Z","LocationCode":"NEW","RaceNumber":1,"RacingType":"R","Start":"`+now.Add(-time.Minute).Format(time.RFC3339)+`","RaceStatus":"Running"}]}`), now)
+	eng := NewEngine(up, &memStore{})
+	defer func(old time.Duration) { gwMinRefetch = old }(gwMinRefetch)
+	gwMinRefetch = 10 * time.Millisecond // a forced refresh is not asked again sooner than this
+	ctx := t.Context()
+	get := func(path string) {
+		if _, err := eng.Get(ctx, api.URL+path, 0, true); err != nil {
+			t.Error(err)
+		}
+	}
+	get("/meetings?date=2026-10-26&server=a&tabState=NSW") // takes the ordinary limiter's slot
+	start := time.Now()
+	for i := 0; i < 4; i++ {
+		get("/raceresults?date=2026-10-26&locationCode=NEW&raceNumber=1&racingType=R&server=a&tabState=NSW")
+		time.Sleep(15 * time.Millisecond)
+	}
+	if took := time.Since(start); took > 400*time.Millisecond {
+		t.Errorf("four result calls took %v: they waited behind the ordinary limiter", took)
+	}
+}
