@@ -79,3 +79,70 @@ func TestDigiIsSpacedAndFullOnly(t *testing.T) {
 		t.Errorf("a repeated question made %d calls: want one copy shared", hits.Load())
 	}
 }
+
+// An answer is worth what its race's start and status make it: far away long, near the base, closed short, finished and final long. The start and status
+// are learned from the races list as it is cached.
+func TestDigiTTLFollowsTheRace(t *testing.T) {
+	d := newDigiUpstream("https://digi.example", 30*time.Second, 5*time.Second)
+	now := time.Date(2026, 10, 26, 6, 0, 0, 0, time.UTC)
+	races := func(rows ...string) []byte { return []byte(`{"Races":[` + strings.Join(rows, ",") + `]}`) }
+	row := func(n int, start time.Time, status, typ string) string {
+		return `{"Date":"2026-10-26T00:00:00.000Z","LocationCode":"NEW","RaceNumber":` + string(rune('0'+n)) + `,"RacingType":"` + typ + `","Start":"` + start.Format(time.RFC3339) + `","RaceStatus":"` + status + `"}`
+	}
+	list := "https://digi.example/races?date=2026-10-26&locationCode=NEW&server=a&tabState=NSW"
+	// 1 far, 2 mid, 3 near, 4 past its start and not run, 5 closed, 6 finished; 7 is a harness race with the same code
+	body := races(row(1, now.Add(3*time.Hour), "NotRun", "R"), row(2, now.Add(30*time.Minute), "NotRun", "R"), row(3, now.Add(5*time.Minute), "NotRun", "R"),
+		row(4, now.Add(-time.Minute), "NotRun", "R"), row(5, now.Add(-3*time.Minute), "Running", "R"), row(6, now.Add(-30*time.Minute), "Finished", "R"))
+	race := func(path string, n int) string {
+		return "https://digi.example" + path + "?date=2026-10-26&locationCode=NEW&raceNumber=" + string(rune('0'+n)) + "&racingType=R&server=a&tabState=NSW"
+	}
+	if got := d.TTL(race("/raceresults", 1), nil, now); got != 30*time.Second {
+		t.Errorf("a race nothing is known of is worth the base: %v", got)
+	}
+	d.TTL(list, body, now) // learns
+	for _, c := range []struct {
+		n    int
+		want time.Duration
+	}{{1, digiFarTTL}, {2, digiMidTTL}, {3, 30 * time.Second}, {4, digiClosedTTL}, {5, digiClosedTTL}, {6, digiMidTTL}} {
+		if got := d.TTL(race("/racerunners", c.n), nil, now); got != c.want {
+			t.Errorf("race %d: %v, want %v", c.n, got, c.want)
+		}
+	}
+	// the day-wide questions stay at the base
+	for _, p := range []string{"/meetings", "/races", "/rundown", "/races-schedule-by-channel", "/getliverundown"} {
+		if got := d.TTL("https://digi.example"+p+"?date=2026-10-26&server=a&tabState=NSW", nil, now); got != 30*time.Second {
+			t.Errorf("%s: %v, want the base", p, got)
+		}
+	}
+	// a finished race's dividends: the base while interim, long once final; its tips are done
+	if got := d.TTL(race("/exoticresults", 6), []byte(`{"Exoticdivs":[{"DividendStatus":"Interim"}]}`), now); got != 30*time.Second {
+		t.Errorf("interim dividends: %v", got)
+	}
+	if got := d.TTL(race("/exoticresults", 6), []byte(`{"Exoticdivs":[{"DividendStatus":"Final"}]}`), now); got != digiDoneTTL {
+		t.Errorf("final dividends: %v", got)
+	}
+	if got := d.TTL(race("/racetips", 6), nil, now); got != digiDoneTTL {
+		t.Errorf("tips of a finished race: %v", got)
+	}
+	// time passes: the far race becomes mid, the mid one near
+	if got := d.TTL(race("/racedetails", 2), nil, now.Add(20*time.Minute)); got != 30*time.Second {
+		t.Errorf("race 2 twenty minutes on is ten minutes off: %v", got)
+	}
+	// the same code in a second racing type (Dubbo's greyhounds and harness): without a type in the question, the soonest is taken
+	d.TTL(list+"&x=1", races(row(1, now.Add(10*time.Minute), "NotRun", "T")), now)
+	if got := d.TTL("https://digi.example/raceresults?date=2026-10-26&locationCode=NEW&raceNumber=1&server=a&tabState=NSW", nil, now); got != 30*time.Second {
+		t.Errorf("a type-less question takes the soonest: %v", got)
+	}
+	if got := d.TTL(race("/raceresults", 1), nil, now); got != digiFarTTL {
+		t.Errorf("a question with the type takes that race: %v", got)
+	}
+	// a base longer than the shorter lifetimes is never undercut by a longer one being shorter
+	long := newDigiUpstream("https://digi.example", time.Hour, 5*time.Second)
+	long.TTL(list, body, now)
+	if got := long.TTL(race("/racerunners", 3), nil, now); got != time.Hour {
+		t.Errorf("near with a one hour base: %v", got)
+	}
+	if got := long.TTL(race("/racerunners", 5), nil, now); got != digiClosedTTL {
+		t.Errorf("closed with a one hour base: %v", got)
+	}
+}
