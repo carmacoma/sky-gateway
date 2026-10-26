@@ -75,7 +75,7 @@ A response also carries `x-data-fetched: 1` when this request made an upstream c
 | `TAB_JURISDICTION` | `NSW` | added to a request that has none |
 | `GATEWAY_RPS` | `4` | most TAB requests per second, across everything |
 | `GATEWAY_LISTING_SECONDS` | `20` | how long the day's meetings listing is reused |
-| `TIPS_FEED_URL` | none | the third-party tips feed (`tipsfeed.go`), e.g. `https://sra-digiapi.skyracing.cloud/ott-tips?server=a&legacy=0&asjson=true`. Served at `/tipsfeed/<its last path segment>` (`/tipsfeed/ott-tips`) whatever query a caller sends, to both kinds of key. Only a machine the feed allows (the NUC) can reach it |
+| `TIPS_FEED_URL` | none | the third-party tips feed (`tipsfeed.go`), e.g. `https://sra-digiapi.skyracing.cloud/ott-tips?server=a&legacy=0&asjson=true&limit=5000`. Served at `/tipsfeed/<its last path segment>` (`/tipsfeed/ott-tips`) whatever query a caller sends, to both kinds of key. Only a machine the feed allows (the NUC) can reach it |
 | `TIPS_FEED_SECONDS` | `30` | how long a copy of the feed is reused |
 | `DIGIAPI_URL` | none | Sky's Data-DigiAPI (`digiapi.go`), e.g. `https://data-digiapi.skyracing.cloud`: no key, it answers by the caller's address. Served at `/digiapi/<path>` to a `full` key only, for its eleven paths and the parameters `date`, `locationCode` and `raceNumber`, nothing else |
 | `DIGIAPI_SECONDS` | `30` | how long a copy of an answer is reused |
