@@ -630,6 +630,9 @@ func TestDigiRundownWindow(t *testing.T) {
 		rd["Rundown"][0]["ReceivedStartTime"] != "2026-10-24T03:00:00Z" || rd["Rundown"][0]["updated"] != "2026-10-24T14:10:00.000Z" {
 		t.Errorf("rundown: %+v", rd)
 	}
+	if _, nsw := digiGet(t, h, "/rundown?date=2026-10-24&tabState=NSW&server=a&before=60&after=60"); len(nsw["Rundown"]) != 0 {
+		t.Errorf("asked for NSW the real rundown was empty: %+v", nsw)
+	}
 	if _, wide := digiGet(t, h, "/rundown?date=2026-10-24&tabState=VIC&server=a&before=60&after=60"); len(wide["Rundown"]) != 2 {
 		t.Errorf("a wider window has both races: %+v", wide)
 	}
