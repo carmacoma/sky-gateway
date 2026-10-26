@@ -118,7 +118,7 @@ func places(det tabDetail) int {
 func (d *digiAPI) results(m digiMeeting, race tabRace, det tabDetail) []map[string]any {
 	base := func() map[string]any {
 		return map[string]any{"RaceID": stableID(m.Date, m.Venue, strconv.Itoa(race.Number)), "TrackID": stableID(m.Venue, "track"), "MeetingID": stableID(m.Date, m.Venue),
-			"Date": isoDay(m.Date), "LocationCode": m.Sky, "RacingType": m.Racing, "TabState": "NSW", "DVT": "6" + betting(m.Type), "RaceNumber": race.Number}
+			"Date": isoDay(m.Date), "LocationCode": m.Sky, "RacingType": m.Racing, "TabState": "NSW", "DVT": dvt(m), "RaceNumber": race.Number}
 	}
 	if status(race.Status) != "Finished" {
 		row := base()
@@ -232,7 +232,7 @@ func (d *digiAPI) schedule(meetings []digiMeeting, q interface{ Get(string) stri
 				"TrackName": titleCase(m.Name), "RaceNumber": r.Number, "ScheduleRaceStart": local, "TabRaceStartTime": t.UTC().Format("2006-01-02T15:04:05Z"), "LocalRaceTabStart": local,
 				"RaceStatus": status(r.Status), "IsDivsOfficial": nil, "MarkedOfficial": nil, "PTP": nil, "Framestore": frame, "DeviceId": device, "HDDeviceId": device + 100,
 				"JupiterID": 63, "RacingType": m.Racing, "State": strings.ToUpper(q.Get("tabState")), "TrackCode": m.Sky, "BravoCode": m.Bravo, "Tabonly": 0, "NoChannel": 0,
-				"DVT": "6" + betting(m.Type), "ChannelId": 1, "TrackId": stableID(m.Venue, "track"), "DataSource": "WIFT",
+				"DVT": dvt(m), "ChannelId": 1, "TrackId": stableID(m.Venue, "track"), "DataSource": "WIFT",
 			})
 		}
 	}
@@ -257,7 +257,7 @@ func (d *digiAPI) rundown(meetings []digiMeeting, q interface{ Get(string) strin
 				"TrackID": stableID(m.Venue, "track"), "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky, "BravoCode": m.Bravo,
 				"MeetingID": stableID(m.Date, m.Venue), "Date": isoDay(m.Date), "Auto": "", "LateTipster": "", "RaceID": stableID(m.Date, m.Venue, strconv.Itoa(r.Number)),
 				"RaceNumber": r.Number, "ReceivedStartTime": start(r.Start), "LateMail": 0, "NameAAP": strings.ToUpper(r.Name), "MeetingTabID": "", "TabState": "NSW",
-				"DVT": "6" + betting(m.Type), "TrackConditions": m.Track, "Weather": m.Weather, "Events": "", "RaceTabName": strings.ToUpper(r.Name), "Distance": r.Distance,
+				"DVT": dvt(m), "TrackConditions": m.Track, "Weather": m.Weather, "Events": "", "RaceTabName": strings.ToUpper(r.Name), "Distance": r.Distance,
 				"RaceTabStart": startOf(&m, r), "EventStatus": status(r.Status), "SourceEventStatus": r.Status, "updated": now.UTC().Format("2006-01-02T15:04:05.000Z"),
 			})
 		}

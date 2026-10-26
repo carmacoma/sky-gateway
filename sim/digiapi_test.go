@@ -599,3 +599,26 @@ func TestDigiServerCOverseasScheduleEmpty(t *testing.T) {
 		}
 	}
 }
+
+// Codes as the real API writes them (2026-10-26): SportCodeId 10, 21, 20; DVT is "1" and the betting code, the same all down a meeting; null for an overseas
+// greyhound meeting, which also has no MeetingStatus.
+func TestDigiMeetingCodes(t *testing.T) {
+	w, tab, _ := digiSim(t)
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW", []byte(`{"meetings":[
+		{"meetingName":"KEMBLA GRANGE","location":"NSW","raceType":"R","venueMnemonic":"KGR","meetingDate":"2026-10-24","races":[{"raceNumber":1,"raceStartTime":"2026-10-24T03:00:00.000Z","raceStatus":"Normal"}]},
+		{"meetingName":"HARLOW","location":"GBR","raceType":"G","venueMnemonic":"HLW","meetingDate":"2026-10-24","races":[{"raceNumber":1,"raceStartTime":"2026-10-24T03:00:00.000Z","raceStatus":"Normal"}]}]}`))
+	h := newRouter(w, tab, newTipsFeed(tab, 0))
+	_, got := digiGet(t, h, "/meetings?date=2026-10-24&tabState=NSW&server=a")
+	for _, m := range got["Meetings"] {
+		switch m["VenueMnemonic"] {
+		case "KGR":
+			if m["SportCodeId"] != "10" || fmt.Sprint(m["DVT"]) != "1"+fmt.Sprint(m["DisplayBettingCode"]) || !strings.HasSuffix(fmt.Sprint(m["DVT"]), "R") || m["MeetingStatus"] != "Open" {
+				t.Errorf("thoroughbred meeting: %v", m)
+			}
+		case "HLW":
+			if m["SportCodeId"] != "21" || m["DVT"] != nil || m["MeetingStatus"] != nil || !strings.HasSuffix(fmt.Sprint(m["DisplayBettingCode"]), "G") {
+				t.Errorf("overseas greyhound meeting: %v", m)
+			}
+		}
+	}
+}

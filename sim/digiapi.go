@@ -160,24 +160,39 @@ func status(s string) string {
 	return s
 }
 
-func betting(typ string) string { // DisplayBettingCode, DVT: guessed from the one thoroughbred and one greyhound meeting the probe saw
-	switch typ {
-	case "G":
-		return "PG"
-	case "H":
-		return "HR"
+// bettingCode is a meeting's DisplayBettingCode: a letter of its own and the racing type (R, G, or H for harness), as the real API has it (2026-10-26: "HG", "OH").
+func bettingCode(m digiMeeting) string {
+	suffix := map[string]string{"G": "G", "H": "H"}[m.Type]
+	if suffix == "" {
+		suffix = "R"
 	}
-	return "SR"
+	return string(rune('A'+hash(m.Venue, "dvt")%26)) + suffix
 }
 
-func sportCode(typ string) string { // guessed: the probe saw "21" for greyhounds only
-	switch typ {
-	case "G":
-		return "21"
-	case "H":
-		return "4"
+// dvt is the DVT on a meeting and every row under it: "1" and the betting code, and null for an overseas greyhound meeting.
+func dvt(m digiMeeting) any {
+	if m.Racing == "G" && !domestic[m.Location] {
+		return nil
 	}
-	return "1"
+	return "1" + bettingCode(m)
+}
+
+// meetingStatus is Open until every race has finished, then Closed; an overseas greyhound meeting has none.
+func meetingStatus(m digiMeeting) any {
+	if m.Racing == "G" && !domestic[m.Location] {
+		return nil
+	}
+	for _, r := range m.Races {
+		if status(r.Status) != "Finished" {
+			return "Open"
+		}
+	}
+	return "Closed"
+}
+
+// sportCode is the real SportCodeId by racing type (R, G, T): 10, 21 and 20.
+func sportCode(racing string) string {
+	return map[string]string{"R": "10", "G": "21", "T": "20"}[racing]
 }
 
 // required are the query parameters each endpoint needs, as the real API's Swagger page lists them (and a missing one is a 400 that names it). The real
@@ -434,13 +449,12 @@ func (r tabRace) scratchedOf(tab *tabAPI, m digiMeeting) []int {
 }
 
 func (d *digiAPI) meetingRow(m digiMeeting, now string) map[string]any {
-	status := "Open"
 	return map[string]any{
 		"VenueName": nil, "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "SkyTrackCode": m.Sky, "Abbrev": titleCase(m.Name),
 		"MeetingID": stableID(m.Date, m.Venue), "TrackID": stableID(m.Venue, "track"), "Date": isoDay(m.Date), "StatCode": "", "Weather": m.Weather, "TrackConditions": m.Track,
-		"Auto": "", "LateTipster": "", "rail": "", "MeetingTabId": "", "TabState": "NSW", "DVT": "6" + betting(m.Type), "TabName": strings.ToUpper(m.Name),
-		"TabTrackConditions": nil, "TabWeather": nil, "Events": "", "LocationCode": m.Sky, "DisplayBettingCode": betting(m.Type), "MeetingStatus": status, "updated": now,
-		"UniqueMeetingId": stableID(m.Date, m.Venue, "uid"), "BravoCode": m.Bravo, "MeetingCategory": "Professional", "SportCodeId": sportCode(m.Type), "VenueMnemonic": m.Venue,
+		"Auto": "", "LateTipster": "", "rail": "", "MeetingTabId": "", "TabState": "NSW", "DVT": dvt(m), "TabName": strings.ToUpper(m.Name),
+		"TabTrackConditions": nil, "TabWeather": nil, "Events": "", "LocationCode": m.Sky, "DisplayBettingCode": bettingCode(m), "MeetingStatus": meetingStatus(m), "updated": now,
+		"UniqueMeetingId": stableID(m.Date, m.Venue, "uid"), "BravoCode": m.Bravo, "MeetingCategory": "Professional", "SportCodeId": sportCode(m.Racing), "VenueMnemonic": m.Venue,
 	}
 }
 
@@ -455,7 +469,7 @@ func (d *digiAPI) raceRow(m digiMeeting, r tabRace, now string) map[string]any {
 	return map[string]any{
 		"TrackID": stableID(m.Venue, "track"), "TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky, "BravoCode": m.Bravo,
 		"MeetingID": stableID(m.Date, m.Venue), "Date": isoDay(m.Date), "Auto": "", "LateTipster": "", "RaceID": stableID(m.Date, m.Venue, strconv.Itoa(r.Number)),
-		"RaceNumber": r.Number, "LateMail": 0, "NameAAP": strings.ToUpper(r.Name), "MeetingTabID": "", "TabState": "NSW", "DVT": "6" + betting(m.Type), "TrackConditions": m.Track,
+		"RaceNumber": r.Number, "LateMail": 0, "NameAAP": strings.ToUpper(r.Name), "MeetingTabID": "", "TabState": "NSW", "DVT": dvt(m), "TrackConditions": m.Track,
 		"Weather": m.Weather, "Events": "", "RaceTabID": stableID(m.Date, m.Venue, strconv.Itoa(r.Number)), "RaceTabName": strings.ToUpper(r.Name), "Distance": r.Distance,
 		"Start": startOf(&m, r), "RaceTabStart": startOf(&m, r), "IsDivsOfficial": st, "MarkedOfficial": st, "PTP": st, "CloseSell": st, "EventStatus": st, "updated": now,
 		"resultedTime": resulted, "DeviceId": 1, "HDDeviceId": 101, "JupiterID": 63, "FrameStore": "FS 1HD", "RaceStatus": st, "ClassConditions": r.Class,
@@ -472,7 +486,7 @@ func (d *digiAPI) runnerRow(m digiMeeting, r tabRace, ru tabRunner, finishing an
 	}
 	row := map[string]any{
 		"TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky, "Date": isoDay(m.Date), "RaceNumber": r.Number,
-		"NameAAP": strings.ToUpper(r.Name), "Distance": r.Distance, "DVT": "6" + betting(m.Type), "Id": stableID(m.Date, m.Venue, strconv.Itoa(r.Number), strconv.Itoa(ru.Number)),
+		"NameAAP": strings.ToUpper(r.Name), "Distance": r.Distance, "DVT": dvt(m), "Id": stableID(m.Date, m.Venue, strconv.Itoa(r.Number), strconv.Itoa(ru.Number)),
 		"FinishingPosition": finishing, "HorseNumber": ru.Number, "TabName": ru.Name, "Rating": 100, "TabState": "NSW", "Rider": strings.ToUpper(ru.Rider),
 		"Weight": strconv.FormatFloat(ru.Weight, 'f', -1, 64), "SRCStatus": srcStatus, "Barrier": ru.Barrier, "Rating2": 100, "Color": "", "Last5Start": nil, "SilkColor": "0",
 		"TrainerName": strings.ToUpper(ru.Trainer), "FOWin": ru.Fixed.Win, "FOPlace": ru.Fixed.Place, "VICWin": ru.Fixed.Win, "VICPlace": ru.Fixed.Place, "NSWWin": ru.Fixed.Win,
@@ -502,7 +516,7 @@ func toteFlags() map[string]any {
 func (d *digiAPI) exoticRow(m digiMeeting, r tabRace, productID, product string, line int, selection string, amount float64) map[string]any {
 	return map[string]any{
 		"TrackID": stableID(m.Venue, "track"), "MeetingID": stableID(m.Date, m.Venue), "Date": isoDay(m.Date), "LocationCode": m.Sky, "RacingType": m.Racing, "TabState": "NSW",
-		"DVT": "6" + betting(m.Type), "RaceNumber": r.Number, "WageringProductCodeId": productID, "WageringProduct": product,
+		"DVT": dvt(m), "RaceNumber": r.Number, "WageringProductCodeId": productID, "WageringProduct": product,
 		"divId": stableID(m.Date, m.Venue, strconv.Itoa(r.Number), product, selection), "PoolId": stableID(m.Date, m.Venue, strconv.Itoa(r.Number), product),
 		"DividendNumber": line, "DividendStatus": map[bool]string{true: "Interim", false: "Final"}[r.Status == "Interim"], "SelectionsString": selection, "Amount": amount,
 	}
