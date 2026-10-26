@@ -90,7 +90,7 @@ func TestDigiTTLFollowsTheRace(t *testing.T) {
 		return `{"Date":"2026-10-26T00:00:00.000Z","LocationCode":"NEW","RaceNumber":` + string(rune('0'+n)) + `,"RacingType":"` + typ + `","Start":"` + start.Format(time.RFC3339) + `","RaceStatus":"` + status + `"}`
 	}
 	list := "https://digi.example/races?date=2026-10-26&locationCode=NEW&server=a&tabState=NSW"
-	// 1 far, 2 mid, 3 near, 4 past its start and not run, 5 closed, 6 finished; 7 is a harness race with the same code
+	// 1 far, 2 mid, 3 near, 4 open and past its start (late), 5 closed, 6 finished; 7 is a harness race with the same code
 	body := races(row(1, now.Add(3*time.Hour), "NotRun", "R"), row(2, now.Add(30*time.Minute), "NotRun", "R"), row(3, now.Add(5*time.Minute), "NotRun", "R"),
 		row(4, now.Add(-time.Minute), "NotRun", "R"), row(5, now.Add(-3*time.Minute), "Running", "R"), row(6, now.Add(-30*time.Minute), "Finished", "R"))
 	race := func(path string, n int) string {
@@ -103,7 +103,7 @@ func TestDigiTTLFollowsTheRace(t *testing.T) {
 	for _, c := range []struct {
 		n    int
 		want time.Duration
-	}{{1, digiFarTTL}, {2, digiMidTTL}, {3, 30 * time.Second}, {4, digiClosedTTL}, {5, digiClosedTTL}, {6, digiMidTTL}} {
+	}{{1, digiFarTTL}, {2, digiMidTTL}, {3, 30 * time.Second}, {4, 30 * time.Second}, {5, digiClosedTTL}, {6, digiMidTTL}} {
 		if got := d.TTL(race("/racerunners", c.n), nil, now); got != c.want {
 			t.Errorf("race %d: %v, want %v", c.n, got, c.want)
 		}
