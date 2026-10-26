@@ -584,3 +584,18 @@ func TestDigiScheduleShiftGoesBothWays(t *testing.T) {
 		t.Errorf("both directions should occur across meetings: later %v, earlier %v", later, earlier)
 	}
 }
+
+// Server c's channel schedule is empty for an overseas meeting; the others list its races.
+func TestDigiServerCOverseasScheduleEmpty(t *testing.T) {
+	w, tab, _ := digiSim(t)
+	tab.add("/v1/tab-info-service/racing/dates/2026-10-24/meetings", "jurisdiction=NSW", []byte(`{"meetings":[
+		{"meetingName":"ASCOT","location":"GBR","raceType":"R","venueMnemonic":"ASC","meetingDate":"2026-10-24","races":[
+			{"raceNumber":1,"raceName":"ONE","raceStartTime":"2026-10-24T03:00:00.000Z","raceStatus":"Normal"},{"raceNumber":2,"raceName":"TWO","raceStartTime":"2026-10-24T03:35:00.000Z","raceStatus":"Normal"}]}]}`))
+	h := newRouter(w, tab, newTipsFeed(tab, 0))
+	for srv, want := range map[string]int{"a": 2, "b": 2, "c": 0, "d": 2} {
+		_, got := digiGet(t, h, "/races-schedule-by-channel?date=2026-10-24&tabState=NSW&channelName=sky&jupiterId=63&trackcode=ASC&server="+srv)
+		if n := len(got["RaceSchedule"]); n > want || (want > 0 && n == 0) {
+			t.Errorf("server %s: %d schedule rows, want %d", srv, n, want)
+		}
+	}
+}
