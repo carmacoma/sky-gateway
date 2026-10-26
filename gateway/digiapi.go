@@ -159,7 +159,7 @@ func (d *digiUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 			return max(digiMidTTL, d.ttl) // the result is in: the positions and dividends do not change
 		}
 		if d.awaitingResult(info, now) {
-			return d.resultGap
+			return d.resultGap / 2 // half the gap: a caller that asks once a gap finds the last answer stale, and the limiter (resultGap) sets the pace
 		}
 	}
 	switch info.status {

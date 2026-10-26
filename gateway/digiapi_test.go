@@ -164,7 +164,7 @@ func TestDigiResultTTLWhileAwaitingTheResult(t *testing.T) {
 		d.TTL(list, races, now)
 		want, class := digiClosedTTL, ""
 		if on {
-			want, class = 500*time.Millisecond, "result"
+			want, class = 250*time.Millisecond, "result" // half the gap
 		}
 		if got := d.TTL(results("1"), []byte(`{"Resultdivs":[{"pos":1,"Runner":null}]}`), now); got != want {
 			t.Errorf("on=%v awaiting the result: %v, want %v", on, got, want)
