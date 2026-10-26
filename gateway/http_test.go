@@ -235,3 +235,22 @@ func TestRejectionsPassThroughAndOriginIsNamed(t *testing.T) {
 		t.Errorf("a 500 with nothing cached: %d, want 502", r.StatusCode)
 	}
 }
+
+// A full caller may ask for a path with parentheses (a futures market, an overseas venue named with its country): the request reaches TAB.
+func TestParenthesesInAPathReachTheUpstream(t *testing.T) {
+	f := newFakeTAB(t)
+	g := testGateway(t, f)
+	srv := httptest.NewServer(testHub(g).Handler())
+	defer srv.Close()
+	p := gwPrefix + "/dates/" + today() + "/meetings/R/Racing%20Futures/races/Golden%20Eagle%20(All%20In)?fixedOdds=true"
+	before := f.hits.Load()
+	request(t, srv, p, "full", nil)
+	if f.hits.Load() == before {
+		t.Error("the gateway refused a path with parentheses for a full caller")
+	}
+	before = f.hits.Load()
+	request(t, srv, p, "k", nil)
+	if f.hits.Load() != before {
+		t.Error("a reader's request for such a path reached TAB")
+	}
+}

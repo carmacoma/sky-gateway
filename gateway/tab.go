@@ -157,8 +157,9 @@ var (
 	servedDates    = regexp.MustCompile(`^/dates/?$`)
 	servedMeetings = regexp.MustCompile(`^/dates/(\d{4}-\d\d-\d\d)/meetings/?$`)
 	servedRace     = regexp.MustCompile(`^/dates/(\d{4}-\d\d-\d\d)/meetings/[A-Za-z]/[A-Za-z0-9_-]{1,20}/races/[A-Za-z0-9%_.-]{1,40}$`)
-	// fullPath is any path under /dates made of ordinary segments: no empty or dot segments, so it cannot climb out of the API.
-	fullPath = regexp.MustCompile(`^/dates(/[A-Za-z0-9%_~-][A-Za-z0-9%_.~-]{0,59}){0,14}/?$`)
+	// fullPath is any path under /dates made of ordinary segments: no empty or dot segments, so it cannot climb out of the API. A segment may have
+	// parentheses, as futures markets and overseas venues do ("Golden Eagle (All In)", "Southwell (GBR)").
+	fullPath = regexp.MustCompile(`^/dates(/[A-Za-z0-9%_~()-][A-Za-z0-9%_.~()-]{0,59}){0,14}/?$`)
 )
 
 // Resolve maps a request path (the part after /tab, which repeats the upstream's own path) to the TAB URL.
