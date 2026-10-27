@@ -50,6 +50,7 @@ type Hub struct {
 	clients    []Client
 	publicBase string // what links in served responses point at; default is taken from the request
 	cacheOnly  bool   // never call an upstream (except for a full caller's forced refresh): serve what the cache holds
+	silkMiss   silkMiss
 }
 
 func NewHub(clients []Client, publicBase string, cacheOnly bool) *Hub {
@@ -63,6 +64,7 @@ func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("/gateway/status", h.withClient(h.serveStatus))
+	mux.HandleFunc("/silks/", h.serveSilk) // the one path with no key: the displays' browsers load runners' silks from it (silks.go)
 	mux.HandleFunc("/", h.withClient(h.serve))
 	return mux
 }

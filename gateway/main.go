@@ -56,6 +56,11 @@ func main() {
 		feed += fmt.Sprintf(", %s=%s (one call every %s at most%s)", d.Name(), d.base.Host, cfg.DigiGap, resultNote(cfg.DigiResult))
 	}
 
+	if s := newSilksUpstream(cfg.SilksURL, 7*24*time.Hour, 5); s != nil {
+		add(s)
+		feed += fmt.Sprintf(", %s=%s (a picture is fetched once, then kept)", s.Name(), s.base.Host)
+	}
+
 	mode := "live"
 	if cfg.CacheOnly {
 		mode = "cache only"

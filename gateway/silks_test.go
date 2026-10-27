@@ -1,0 +1,104 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestSilksUpstreamResolvesOnlyPictures(t *testing.T) {
+	s := newSilksUpstream("https://silks.example/ignored?x=1", time.Hour, 5)
+	if s == nil || s.Name() != "silks" {
+		t.Fatalf("upstream %+v", s)
+	}
+	u, _, ok := s.Resolve("/JC52131185.png", "evil=1", ScopeRead, time.Now())
+	if !ok || u != "https://silks.example/silks/JC52131185.png" {
+		t.Errorf("resolved %q %v", u, ok)
+	}
+	for _, p := range []string{"/", "/JC.png", "/jc1.png", "/JC12.jpg", "/JC1234567890123.png", "/JC1/../x.png", "/x/JC1.png", "/JC1.png/more"} {
+		if _, _, ok := s.Resolve(p, "", ScopeFull, time.Now()); ok {
+			t.Errorf("%q should not be served", p)
+		}
+	}
+	for _, bad := range []string{"", "ftp://x", "not a url", "/silks"} {
+		if newSilksUpstream(bad, time.Hour, 1) != nil {
+			t.Errorf("%q should be refused", bad)
+		}
+	}
+}
+
+// Through the hub with no key: the picture is fetched once and then comes from the copy, with the right headers; a code the host does not have is a 404 that
+// is remembered; something that is not a PNG is a 502; a path that is not a picture is refused.
+func TestSilksAreServedWithoutAKeyAndKept(t *testing.T) {
+	var hits, misses atomic.Int64
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/silks/JC111.png":
+			hits.Add(1)
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(append(append([]byte{}, pngSignature...), 1, 2, 3))
+		case "/silks/JC222.png":
+			_, _ = w.Write([]byte("<html>not a picture</html>"))
+		default:
+			misses.Add(1)
+			http.NotFound(w, r)
+		}
+	}))
+	defer host.Close()
+	up := newSilksUpstream(host.URL, time.Hour, 100)
+	h := NewHub([]Client{{Name: "server", Key: "server-key-0123456789", Scope: ScopeFull}}, "", false)
+	h.Add(up, NewEngine(up, &memStore{}))
+	srv := httptest.NewServer(h.Handler())
+	defer srv.Close()
+	get := func(method, path string) (*http.Response, []byte) {
+		req, _ := http.NewRequest(method, srv.URL+path, nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res, b
+	}
+
+	for i := 0; i < 3; i++ {
+		res, b := get("GET", "/silks/JC111.png")
+		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || len(b) != len(pngSignature)+3 {
+			t.Fatalf("ask %d: %d %q %d bytes", i, res.StatusCode, res.Header.Get("Content-Type"), len(b))
+		}
+		if res.Header.Get("Cache-Control") != "public, max-age=86400" || res.Header.Get("Access-Control-Allow-Origin") != "*" {
+			t.Errorf("headers: %v", res.Header)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Errorf("the host was asked %d times for one picture", hits.Load())
+	}
+	if res, b := get("HEAD", "/silks/JC111.png"); res.StatusCode != 200 || len(b) != 0 || res.Header.Get("Content-Length") == "" {
+		t.Errorf("HEAD: %d, %d bytes", res.StatusCode, len(b))
+	}
+	for i := 0; i < 3; i++ {
+		if res, _ := get("GET", "/silks/JC333.png"); res.StatusCode != 404 {
+			t.Errorf("a code the host does not have: %d", res.StatusCode)
+		}
+	}
+	if misses.Load() != 1 {
+		t.Errorf("the host was asked %d times for a missing picture (one is enough)", misses.Load())
+	}
+	if res, _ := get("GET", "/silks/JC222.png"); res.StatusCode != 502 {
+		t.Errorf("not a PNG: %d", res.StatusCode)
+	}
+	for _, p := range []string{"/silks/", "/silks/JC1.jpg", "/silks/JCabc.png"} {
+		if res, _ := get("GET", p); res.StatusCode != 404 {
+			t.Errorf("%s: %d", p, res.StatusCode)
+		}
+	}
+	if res, _ := get("GET", "/silks/../tab/x"); res.StatusCode != 403 {
+		t.Errorf("a path that climbs out to another upstream still needs a key: %d", res.StatusCode)
+	}
+	if res, _ := get("POST", "/silks/JC111.png"); res.StatusCode != 405 {
+		t.Errorf("POST: %d", res.StatusCode)
+	}
+}

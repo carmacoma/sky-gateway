@@ -31,8 +31,11 @@ var digiPaths = map[string]string{
 	"/rundown": "Rundown", "/getliverundown": "LiveRundown", "/races-schedule-by-channel": "RaceSchedule", "/tab-odd-runners-market-order": "TABOddRunnersMarketOrder",
 }
 
-func (d *digiAPI) Name() string          { return "digiapi" }
-func (d *digiAPI) Match(p string) bool   { _, ok := digiPaths[p]; return ok }
+func (d *digiAPI) Name() string { return "digiapi" }
+func (d *digiAPI) Match(p string) bool {
+	_, ok := digiPaths[p]
+	return ok || silkFile.MatchString(p) // Sky's silks host stands on the same port, at its own paths (silks.go)
+}
 func (d *digiAPI) Handler() http.Handler { return http.HandlerFunc(d.serve) }
 func (d *digiAPI) Empty() string         { return `{}` }
 func (d *digiAPI) Reset()                {}
@@ -214,6 +217,10 @@ var required = map[string][]string{
 }
 
 func (d *digiAPI) serve(w http.ResponseWriter, r *http.Request) {
+	if silkFile.MatchString(r.URL.Path) {
+		serveSilk(w, r)
+		return
+	}
 	key := digiPaths[r.URL.Path]
 	q := r.URL.Query()
 	srv := strings.ToLower(q.Get("server"))
@@ -488,7 +495,7 @@ func (d *digiAPI) runnerRow(m digiMeeting, r tabRace, ru tabRunner, finishing an
 		"TrackName": titleCase(m.Name), "RacingType": m.Racing, "TrackState": m.Location, "LocationCode": m.Sky, "Date": isoDay(m.Date), "RaceNumber": r.Number,
 		"NameAAP": strings.ToUpper(r.Name), "Distance": r.Distance, "DVT": dvt(m), "Id": stableID(m.Date, m.Venue, strconv.Itoa(r.Number), strconv.Itoa(ru.Number)),
 		"FinishingPosition": finishing, "HorseNumber": ru.Number, "TabName": ru.Name, "Rating": 100, "TabState": "NSW", "Rider": strings.ToUpper(ru.Rider),
-		"Weight": strconv.FormatFloat(ru.Weight, 'f', -1, 64), "SRCStatus": srcStatus, "Barrier": ru.Barrier, "Rating2": 100, "Color": "", "Last5Start": nil, "SilkColor": "0",
+		"Weight": strconv.FormatFloat(ru.Weight, 'f', -1, 64), "SRCStatus": srcStatus, "Barrier": ru.Barrier, "Rating2": 100, "Color": "", "Last5Start": nil, "SilkColor": silkColor(m, r, ru),
 		"TrainerName": strings.ToUpper(ru.Trainer), "FOWin": ru.Fixed.Win, "FOPlace": ru.Fixed.Place, "VICWin": ru.Fixed.Win, "VICPlace": ru.Fixed.Place, "NSWWin": ru.Fixed.Win,
 		"NSWPlace": ru.Fixed.Place, "QLDWin": ru.Fixed.Win, "QLDPlace": ru.Fixed.Place, "Fluctuations": "", "HasFixedOdds": 1, "FO": "S-TAB", "DFSRating": 100, "SKYRating": 100,
 		"Last20Starts": ru.Last5, "Last5Starts": ru.Last5, "EarlySpeedRating": ru.Early, "EarlySpeed": "F", "WetPredictor": 100,
