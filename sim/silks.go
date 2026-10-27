@@ -47,9 +47,9 @@ func silkPNG(n uint32) []byte {
 	for y := 0; y < 50; y++ {
 		for x := 0; x < 77; x++ {
 			switch {
-			case x >= 8 && x < 40 && y >= 4: // the jacket
+			case x >= 1 && x < 44 && y >= 2: // the jacket, with its collar at the top, as in the real pictures
 				img.Set(x, y, jacket)
-			case x >= 48 && x < 72 && y >= 12 && y < 30: // the cap
+			case x >= 57 && x < 76 && y >= 16 && y < 32: // the cap, small and to the right
 				img.Set(x, y, cap)
 			}
 		}
