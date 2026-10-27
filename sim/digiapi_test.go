@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"sort"
 	"strings"
@@ -637,5 +640,33 @@ func TestDigiRundownWindow(t *testing.T) {
 	}
 	if _, wide := digiGet(t, h, "/rundown?date=2026-10-24&tabState=VIC&server=a&before=60&after=60"); len(wide["Rundown"]) != 2 {
 		t.Errorf("a wider window has both races: %+v", wide)
+	}
+}
+
+// Sky's silks host: a runner's SilkColor is 8 digits for a thoroughbred, the same every time, and /silks/JC<SilkColor>.png is a 77 x 50 PNG that is the same for the
+// same number.
+func TestSilksHost(t *testing.T) {
+	_, _, h := digiSim(t)
+	_, runners := digiGet(t, h, "/racerunners"+digiQ+"&locationCode=KEG&raceNumber=1&racingType=R")
+	code, _ := runners["Runners"][0]["SilkColor"].(string)
+	if len(code) != 8 {
+		t.Fatalf("SilkColor %q", code)
+	}
+	_, again := digiGet(t, h, "/racerunners"+digiQ+"&locationCode=KEG&raceNumber=1&racingType=R")
+	if again["Runners"][0]["SilkColor"] != code || runners["Runners"][1]["SilkColor"] == code {
+		t.Errorf("the code should be the runner's own and steady: %v %v", again["Runners"][0]["SilkColor"], runners["Runners"][1]["SilkColor"])
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		return rec
+	}
+	a, b := get("/silks/JC"+code+".png"), get("/silks/JC"+code+".png")
+	img, err := png.Decode(bytes.NewReader(a.Body.Bytes()))
+	if a.Code != 200 || a.Header().Get("Content-Type") != "image/png" || err != nil || img.Bounds().Dx() != 77 || img.Bounds().Dy() != 50 || !bytes.Equal(a.Body.Bytes(), b.Body.Bytes()) {
+		t.Errorf("the picture: %d %q %v %v", a.Code, a.Header().Get("Content-Type"), err, img.Bounds())
+	}
+	if get("/silks/JC0.png").Code != 404 || get("/silks/JCabc.png").Code == 200 {
+		t.Error("only a number is a picture")
 	}
 }

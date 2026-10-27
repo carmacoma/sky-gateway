@@ -78,6 +78,7 @@ A response also carries `x-data-fetched: 1` when this request made an upstream c
 | `TIPS_FEED_URL` | none | the third-party tips feed (`tipsfeed.go`), e.g. `https://sra-digiapi.skyracing.cloud/ott-tips?server=a&legacy=0&asjson=true&limit=5000`. Served at `/tipsfeed/<its last path segment>` (`/tipsfeed/ott-tips`) whatever query a caller sends, to both kinds of key. Only a machine the feed allows (the NUC) can reach it |
 | `TIPS_FEED_SECONDS` | `30` | how long a copy of the feed is reused |
 | `DIGIAPI_URL` | none | Sky's Data-DigiAPI (`digiapi.go`), e.g. `https://data-digiapi.skyracing.cloud`: no key, it answers by the caller's address. Served at `/digiapi/<path>` to a `full` key only, for its eleven paths and the parameters `date`, `locationCode` and `raceNumber`, nothing else |
+| `SILKS_HOST_URL` | none | Sky's silks host (`silks.go`), e.g. `https://silks.skyracing.com.au`: a plain image host. The gateway fetches a runner's picture (`/silks/JC<SilkColor>.png`) once, keeps it on its disk, and serves it at its own `/silks/JC<SilkColor>.png` **with no key** (a browser's `<img>` cannot send one): that one path, GET and HEAD only, digits only. A code the host does not have is a 404, remembered for ten minutes. |
 | `DIGIAPI_SECONDS` | `30` | how long a copy of an answer is reused |
 | `DIGIAPI_INTERVAL_MS` | `5000` | the least time between two calls to it, in milliseconds. The API allowed one every 5 seconds at first; for today's crawl Brendan has permission for five a second (`200`) |
 
