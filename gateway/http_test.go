@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -277,5 +279,59 @@ func TestParenthesesInAPathReachTheUpstream(t *testing.T) {
 	request(t, srv, p, "k", nil)
 	if f.hits.Load() != before {
 		t.Error("a reader's request for such a path reached TAB")
+	}
+}
+
+func TestTheHTTPServerHasLimits(t *testing.T) {
+	srv := newHTTPServer(":0", http.NotFoundHandler())
+	if srv.ReadHeaderTimeout == 0 || srv.ReadTimeout == 0 || srv.WriteTimeout == 0 || srv.IdleTimeout == 0 || srv.MaxHeaderBytes == 0 {
+		t.Errorf("a limit is missing: %+v", srv)
+	}
+	if srv.WriteTimeout < 60*time.Second {
+		t.Errorf("the write timeout (%s) must be longer than a request can wait for the upstream (40 s)", srv.WriteTimeout)
+	}
+}
+
+// A client that connects and says nothing, or sends its request line and then stalls, is cut off; a request with a huge header is refused.
+func TestASlowOrOversizedClientIsCutOff(t *testing.T) {
+	g := testGateway(t, newFakeTAB(t))
+	srv := newHTTPServer("127.0.0.1:0", testHub(g).Handler())
+	srv.ReadHeaderTimeout = 300 * time.Millisecond
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_, _ = c.Write([]byte("GET /healthz HTTP/1.1\r\nHost: x\r\n")) // the headers never finish
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	start := time.Now()
+	if _, err := io.ReadAll(c); err != nil && !errors.Is(err, io.EOF) {
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			t.Fatal("a client that stalls in its headers was not cut off")
+		}
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Errorf("the stalled client was held for %s", time.Since(start))
+	}
+
+	big, err := http.NewRequest("GET", "http://"+ln.Addr().String()+"/healthz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	big.Header.Set("x-padding", strings.Repeat("a", 64<<10))
+	resp, err := http.DefaultClient.Do(big)
+	if err == nil {
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
+			t.Errorf("a 64 KB header got %d, want 431", resp.StatusCode)
+		}
 	}
 }
