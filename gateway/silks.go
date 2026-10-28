@@ -50,11 +50,36 @@ func (s *silksUpstream) Resolve(path, _ string, _ Scope, _ time.Time) (string, b
 
 // silkMiss remembers for a while that Sky's host has no picture for a code, so a display that asks for it at every draw does not send the host a call each time.
 type silkMiss struct {
-	mu   sync.Mutex
-	till map[string]time.Time
+	mu     sync.Mutex
+	till   map[string]time.Time
+	recent []time.Time // when the host last said it had no picture, for the budget below
 }
 
 const silkMissFor = 10 * time.Minute
+
+// silkMissBudget is how many codes the host may say it does not have in a minute before the gateway stops asking it about codes it has no copy of (silkMissWindow). A runner
+// always has a picture, so ordinary use hardly ever misses; a client trying code after code (the path needs no key) does, and each of its guesses would cost the host a call
+// and use the budget the real pictures need. Pictures already kept are still served.
+const (
+	silkMissBudget = 60
+	silkMissWindow = time.Minute
+)
+
+// spent says whether the budget is used up now.
+func (m *silkMiss) spent(now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pruneLocked(now)
+	return len(m.recent) >= silkMissBudget
+}
+
+func (m *silkMiss) pruneLocked(now time.Time) {
+	i := 0
+	for i < len(m.recent) && now.Sub(m.recent[i]) >= silkMissWindow {
+		i++
+	}
+	m.recent = m.recent[i:]
+}
 
 func (m *silkMiss) has(k string, now time.Time) bool {
 	m.mu.Lock()
@@ -70,10 +95,22 @@ func (m *silkMiss) has(k string, now time.Time) bool {
 func (m *silkMiss) add(k string, now time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.till == nil || len(m.till) > 5000 {
+	if m.till == nil {
 		m.till = map[string]time.Time{}
 	}
+	if len(m.till) > 5000 { // forget the ones that have run out first, and only if that is not enough, everything
+		for c, t := range m.till {
+			if now.After(t) {
+				delete(m.till, c)
+			}
+		}
+		if len(m.till) > 5000 {
+			m.till = map[string]time.Time{}
+		}
+	}
 	m.till[k] = now.Add(silkMissFor)
+	m.pruneLocked(now)
+	m.recent = append(m.recent, now)
 }
 
 var pngSignature = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
@@ -108,6 +145,11 @@ func (h *Hub) serveSilk(w http.ResponseWriter, r *http.Request) {
 	} else {
 		if h.cacheOnly {
 			jsonError(w, http.StatusNotFound, "not collected")
+			return
+		}
+		if h.silkMiss.spent(now) {
+			w.Header().Set("Retry-After", "30")
+			jsonError(w, http.StatusTooManyRequests, "too many pictures the silks host does not have; try again in a little while")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

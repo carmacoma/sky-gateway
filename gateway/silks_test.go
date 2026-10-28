@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -100,5 +101,63 @@ func TestSilksAreServedWithoutAKeyAndKept(t *testing.T) {
 	}
 	if res, _ := get("POST", "/silks/JC111.png"); res.StatusCode != 405 {
 		t.Errorf("POST: %d", res.StatusCode)
+	}
+}
+
+// A client that tries code after code (the path needs no key) uses the budget of codes the host does not have, and is then refused without the host being asked; a picture that
+// is already kept is still served, and the budget comes back after a minute.
+func TestGuessingSilkCodesIsLimited(t *testing.T) {
+	var asked atomic.Int64
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if r.URL.Path == "/silks/JC1.png" {
+			_, _ = w.Write(append(append([]byte{}, pngSignature...), 9))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer host.Close()
+	up := newSilksUpstream(host.URL, time.Hour, 1000)
+	h := NewHub([]Client{{Name: "server", Key: "server-key-0123456789", Scope: ScopeFull}}, "", false)
+	h.Add(up, NewEngine(up, &memStore{}))
+	srv := httptest.NewServer(h.Handler())
+	defer srv.Close()
+	code := func(path string) int {
+		res, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		return res.StatusCode
+	}
+	if got := code("/silks/JC1.png"); got != 200 {
+		t.Fatalf("a real picture: %d", got)
+	}
+	for i := 0; i < silkMissBudget; i++ {
+		if got := code("/silks/JC9" + strconv.Itoa(1000+i) + ".png"); got != 404 {
+			t.Fatalf("guess %d: %d, want 404", i, got)
+		}
+	}
+	before := asked.Load()
+	if got := code("/silks/JC99999999.png"); got != 429 {
+		t.Errorf("after the budget: %d, want 429", got)
+	}
+	if asked.Load() != before {
+		t.Error("the host was asked although the budget was used up")
+	}
+	if got := code("/silks/JC1.png"); got != 200 {
+		t.Errorf("a picture already kept is still served: %d", got)
+	}
+	if got := code("/silks/JC91000.png"); got != 404 {
+		t.Errorf("a code already known to be missing is still a 404, not a 429: %d", got)
+	}
+	// a minute later the budget is back
+	h.silkMiss.mu.Lock()
+	for i := range h.silkMiss.recent {
+		h.silkMiss.recent[i] = h.silkMiss.recent[i].Add(-2 * silkMissWindow)
+	}
+	h.silkMiss.mu.Unlock()
+	if got := code("/silks/JC77777777.png"); got != 404 {
+		t.Errorf("after the window: %d, want 404 (asked again)", got)
 	}
 }

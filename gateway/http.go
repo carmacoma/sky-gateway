@@ -73,7 +73,7 @@ func (h *Hub) Handler() http.Handler {
 
 // Serve runs the read endpoint until ctx ends.
 func (h *Hub) Serve(ctx context.Context, addr string) {
-	srv := &http.Server{Addr: addr, Handler: h.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	srv := newHTTPServer(addr, h.Handler())
 	go func() {
 		<-ctx.Done()
 		sc, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -87,6 +87,29 @@ func (h *Hub) Serve(ctx context.Context, addr string) {
 	log.Printf("gateway on %s serving %s", addr, strings.Join(names, " "))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("gateway: %v", err)
+	}
+}
+
+// The limits of the gateway's HTTP side. Every request is a GET with a few small headers, so a client that is slower than these is not a browser or the portal: the
+// connection is closed rather than held (a slow client can otherwise hold a connection and its goroutine open for ever). The write timeout is the longest a request may
+// take to answer, and a read waits for the upstream (up to 40 s for a fresh copy), so it is well beyond that.
+const (
+	httpReadHeaderTimeout = 5 * time.Second
+	httpReadTimeout       = 15 * time.Second
+	httpWriteTimeout      = 90 * time.Second
+	httpIdleTimeout       = 2 * time.Minute
+	httpMaxHeaderBytes    = 16 << 10
+)
+
+func newHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: httpReadHeaderTimeout,
+		ReadTimeout:       httpReadTimeout,
+		WriteTimeout:      httpWriteTimeout,
+		IdleTimeout:       httpIdleTimeout,
+		MaxHeaderBytes:    httpMaxHeaderBytes,
 	}
 }
 
