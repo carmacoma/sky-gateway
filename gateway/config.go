@@ -103,6 +103,26 @@ func parseClients(list, legacyKey string) ([]Client, error) {
 	return out, nil
 }
 
+// knownKeys are keys that are written in the repository (the development ones, and the placeholders of .env.example): anyone who has read it can use them.
+var knownKeys = []string{"dev-portal-key-00000", "dev-graphics-key-0000", "change-me-portal-key-0000", "change-me-graphics-key"}
+
+// weakClients names the clients whose key is one that is written in the repository, or looks like a placeholder to be changed ("change-me", "changeme", "dev-"): the
+// gateway answers on the network, so a key like that is open to anyone who has read the documentation (audit finding 10).
+func weakClients(clients []Client) []string {
+	var out []string
+	for _, c := range clients {
+		k := strings.ToLower(c.Key)
+		weak := strings.HasPrefix(k, "dev-") || strings.Contains(k, "change-me") || strings.Contains(k, "changeme")
+		for _, w := range knownKeys {
+			weak = weak || c.Key == w
+		}
+		if weak {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
 func env(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v

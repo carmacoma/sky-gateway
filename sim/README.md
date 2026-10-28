@@ -41,7 +41,7 @@ Events so far, all for `tab`: `race-status` (params `meeting` `R/RKE`, `race`, `
 
     SIM=1 scripts/dev-stack.sh            # sim, gateway (TAB and tips feed upstreams pointed at it), NATS, the server in live mode, the displays
 
-Then, with the Tips Portal running with `GATEWAY_URL=http://localhost:8081`, `GATEWAY_KEY=dev-portal-key-00000`, `FEED_URL=http://localhost:8081/tipsfeed/ott-tips` (and `PORTAL_URL`/`PORTAL_KEY` given to `dev-stack.sh` so the server reads its tips), a scratching made in the simulator reaches everything:
+Then, with the Tips Portal running with `GATEWAY_URL=http://localhost:8081`, `GATEWAY_KEY=$(STACK_DIR=/tmp/gfx-dev scripts/gateway-keys.sh portal)` (the gateway's keys are made for each stack folder: `scripts/gateway-keys.sh`), `FEED_URL=http://localhost:8081/tipsfeed/ott-tips` (and `PORTAL_URL`/`PORTAL_KEY` given to `dev-stack.sh` so the server reads its tips), a scratching made in the simulator reaches everything:
 
     curl -XPOST localhost:8095/__sim/event -d '{"api":"tab","kind":"scratch","params":{"meeting":"R/BNY","race":"1","runner":"5"}}'
     node scripts/sim-check.mjs BNY 1 --show   # the server's view: the race's scratchings, the tips, the event log

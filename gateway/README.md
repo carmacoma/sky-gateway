@@ -64,7 +64,7 @@ A response also carries `x-data-fetched: 1` when this request made an upstream c
 
 | Variable | Default | |
 | --- | --- | --- |
-| `GATEWAY_CLIENTS` | none | `name:key[:full]`, comma separated; keys of at least 16 characters |
+| `GATEWAY_CLIENTS` | none | `name:key[:full]`, comma separated; keys of at least 16 characters. A key that is written in the repository (the development ones, the placeholders of `.env.example`, anything starting `dev-` or containing `change-me`) makes the gateway log a WARNING at start: it answers on the network, so make real ones (`openssl rand -hex 16`; `scripts/dev-stack.sh` and the live scripts make them per stack folder) |
 | `GATEWAY_KEY` | none | the older single key: one `read` client called `default` |
 | `GATEWAY_ADDR` | `:8081` | where it listens |
 | `GATEWAY_DATA_DIR` | `data` (`/data` in Docker) | the cache, one folder per upstream |
