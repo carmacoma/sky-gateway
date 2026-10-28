@@ -17,6 +17,7 @@ import (
 //
 //	GET /<upstream>/<the upstream's path>      the data
 //	GET /gateway/status                         what each engine has done (counts, the breaker)
+//	GET /metrics                                the same, and the process, in the Prometheus text format (with a key)
 //	GET /healthz                                200, no key: for a health check
 //
 // Every other request needs a key as x-gateway-key; the key says who the caller is and what it may ask for (Scope).
@@ -64,6 +65,7 @@ func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("/gateway/status", h.withClient(h.serveStatus))
+	mux.HandleFunc("/metrics", h.withClient(h.serveMetrics))
 	mux.HandleFunc("/silks/", h.serveSilk) // the one path with no key: the displays' browsers load runners' silks from it (silks.go)
 	mux.HandleFunc("/", h.withClient(h.serve))
 	return mux

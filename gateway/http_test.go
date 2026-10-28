@@ -202,6 +202,31 @@ func TestStatusEndpoint(t *testing.T) {
 	}
 }
 
+func TestMetricsEndpoint(t *testing.T) {
+	g := testGateway(t, newFakeTAB(t))
+	srv := httptest.NewServer(testHub(g).Handler())
+	defer srv.Close()
+	request(t, srv, gwPrefix+"/dates/"+today()+"/meetings", "k", nil)
+	if r := request(t, srv, "/metrics", "wrong", nil); r.StatusCode != 403 {
+		t.Errorf("metrics without a valid key: %d", r.StatusCode)
+	}
+	r := request(t, srv, "/metrics", "k", nil)
+	for _, want := range []string{
+		"# TYPE gfx_gateway_upstream_requests_total counter",
+		`gfx_gateway_upstream_requests_total{upstream="tab"} 1`,
+		`gfx_gateway_paused{upstream="tab"} 0`,
+		"gfx_gateway_goroutines ",
+		"gfx_gateway_uptime_seconds ",
+	} {
+		if r.StatusCode != 200 || !strings.Contains(r.body, want) {
+			t.Errorf("metrics: %d, missing %q in:\n%s", r.StatusCode, want, r.body)
+		}
+	}
+	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain; version=0.0.4") {
+		t.Errorf("content type %q", ct)
+	}
+}
+
 func TestPublicBaseIsUsedForLinks(t *testing.T) {
 	f := newFakeTAB(t)
 	g := testGateway(t, f)
