@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -39,5 +40,23 @@ func TestFeedURLIsChecked(t *testing.T) {
 	c, err := loadConfig()
 	if err != nil || c.FeedURL == "" || c.FeedTTL != 30*time.Second {
 		t.Errorf("%+v %v", c, err)
+	}
+}
+
+func TestWeakClientsAreTheOnesWrittenInTheRepository(t *testing.T) {
+	clients, err := parseClients("portal:dev-portal-key-00000,graphics:xK3p9Qw2Zr7tLm4Vb8Nc1Yh6Ja5Df0Gs:full,extra:change-me-whatever-1234,other:Abcdef-DEV-key-000000", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(weakClients(clients), ","); got != "portal,extra" {
+		t.Errorf("weak clients %q, want portal,extra (a random key is fine, and so is one that only contains dev later on)", got)
+	}
+	random, _ := parseClients("a:"+strings.Repeat("x", 32), "")
+	if len(weakClients(random)) != 0 {
+		t.Error("a long key that is not one of the known ones is not weak")
+	}
+	legacy, _ := parseClients("", "change-me-portal-key-0000")
+	if len(weakClients(legacy)) != 1 {
+		t.Error("the placeholder of .env.example is weak, whichever way it is given")
 	}
 }
