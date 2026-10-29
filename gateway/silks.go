@@ -25,6 +25,39 @@ type silksUpstream struct {
 
 var silkPath = regexp.MustCompile(`^/JC\d{1,12}\.png$`)
 
+// tabSilksUpstream is TAB's own silk pictures, for the runners Sky's host has no picture for (and the ones without a Sky code): TAB's silkURL of a runner is
+// <TAB root>/silk/<name>, a plain image, which a display's browser cannot ask for through the gateway's keyed /tab path (and which that path does not serve), so it is
+// served like Sky's, with no key, at /silks/tab/<name>, fetched once from TAB (shared, rate limited, under its own breaker) and then kept. Only a name of the characters
+// TAB's silk names are made of is served, one path segment, so nothing else under TAB's root can be asked for.
+type tabSilksUpstream struct {
+	root string // TAB's racing root, without a trailing slash
+	ttl  time.Duration
+	rps  int
+}
+
+var tabSilkName = regexp.MustCompile(`^/[A-Za-z0-9%+,._()'-]{1,200}$`)
+
+func newTabSilksUpstream(tabRoot string, ttl time.Duration, rps int) *tabSilksUpstream {
+	u, err := url.Parse(strings.TrimSpace(tabRoot))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil
+	}
+	return &tabSilksUpstream{root: strings.TrimRight(strings.TrimSuffix(strings.TrimRight(u.String(), "/"), "/dates"), "/"), ttl: ttl, rps: rps}
+}
+
+func (s *tabSilksUpstream) Name() string                                { return "tabsilks" }
+func (s *tabSilksUpstream) Label() string                               { return "TAB silks" }
+func (s *tabSilksUpstream) RPS() int                                    { return s.rps }
+func (s *tabSilksUpstream) TTL(string, []byte, time.Time) time.Duration { return s.ttl }
+func (s *tabSilksUpstream) RewriteLinks(body []byte, _ string) []byte   { return body }
+
+func (s *tabSilksUpstream) Resolve(path, _ string, _ Scope, _ time.Time) (string, bool, bool) {
+	if !tabSilkName.MatchString(path) || strings.Contains(path, "..") {
+		return "", false, false
+	}
+	return s.root + "/silk" + path, false, true
+}
+
 // newSilksUpstream returns nil for an address that is not an http(s) URL.
 func newSilksUpstream(raw string, ttl time.Duration, rps int) *silksUpstream {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -123,18 +156,23 @@ func (h *Hub) serveSilk(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusMethodNotAllowed, "GET only")
 		return
 	}
-	s := h.ups["silks"]
+	path := strings.TrimPrefix(r.URL.EscapedPath(), "/silks")
+	name := "silks" // Sky's; /silks/tab/<name> is TAB's (tabSilksUpstream)
+	if strings.HasPrefix(path, "/tab/") {
+		name, path = "tabsilks", strings.TrimPrefix(path, "/tab")
+	}
+	s := h.ups[name]
 	if s == nil {
 		jsonError(w, http.StatusNotFound, "no such upstream")
 		return
 	}
-	path := strings.TrimPrefix(r.URL.EscapedPath(), "/silks")
 	u, _, ok := s.up.Resolve(path, "", ScopeRead, time.Now())
 	if !ok {
 		jsonError(w, http.StatusNotFound, "not a path served here")
 		return
 	}
 	now := time.Now()
+	path = name + path // the misses of the two hosts are kept apart
 	if h.silkMiss.has(path, now) {
 		jsonError(w, http.StatusNotFound, "silks host has no such picture")
 		return
@@ -167,11 +205,22 @@ func (h *Hub) serveSilk(w http.ResponseWriter, r *http.Request) {
 		}
 		body = res.Body
 	}
-	if !bytes.HasPrefix(body, pngSignature) {
+	ctype := "image/png"
+	if name == "tabsilks" {
+		// TAB's pictures are of whatever type TAB sends: an image, which is told by what it is (an SVG starts with its tag or an XML line); nothing else is passed on.
+		ctype = http.DetectContentType(body)
+		if t := strings.TrimSpace(string(body[:min(len(body), 512)])); strings.HasPrefix(t, "<svg") || (strings.HasPrefix(t, "<?xml") && strings.Contains(t, "<svg")) {
+			ctype = "image/svg+xml"
+		}
+		if !strings.HasPrefix(ctype, "image/") {
+			jsonError(w, http.StatusBadGateway, "TAB did not send a picture")
+			return
+		}
+	} else if !bytes.HasPrefix(body, pngSignature) {
 		jsonError(w, http.StatusBadGateway, "silks host did not send a PNG")
 		return
 	}
-	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
