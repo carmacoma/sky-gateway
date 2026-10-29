@@ -151,6 +151,9 @@ func (h *Hub) serveStatus(w http.ResponseWriter, _ *http.Request, _ Client) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+// readBacklogMax is the longest queue for the DigiAPI's turns a reader may join (see serve).
+const readBacklogMax = 10 * time.Second
+
 func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 	path := r.URL.EscapedPath()
 	name, rest, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
@@ -202,6 +205,13 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 		jsonError(w, http.StatusNotFound, "not collected")
 		return
 	default:
+		// A reader (the Tips Portal) does not queue for a call the graphics system's own calls are waiting for: the upstream's turns are theirs first (a race's result is
+		// worth more than a tipster's id). With a queue longer than readBacklogMax it is sent away at once, and asks again later.
+		if who.Scope == ScopeRead && name == "digiapi" && eng.Backlog() > readBacklogMax {
+			w.Header().Set("Retry-After", "30")
+			jsonError(w, http.StatusServiceUnavailable, s.up.Label()+" is busy with the graphics system's own calls; ask again in a little while")
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		res, failure = eng.Get(ctx, u, 0, false)
