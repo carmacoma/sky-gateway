@@ -77,10 +77,11 @@ func (d *digiUpstream) Interval() time.Duration                   { return d.int
 func (d *digiUpstream) RewriteLinks(body []byte, _ string) []byte { return body }
 
 // Resolve serves a listed path to a full caller, with only the parameters the API takes, each checked and in a fixed order (so one question is one
-// cache entry however the caller wrote it).
+// cache entry however the caller wrote it). A read caller (the Tips Portal) may ask /racetips only: it carries each tipster's id (TipsterID), which the portal keeps
+// on its profiles; nothing else of the DigiAPI is for it.
 func (d *digiUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) (string, bool, bool) {
 	p := "/" + strings.Trim(path, "/")
-	if scope != ScopeFull || !digiPath.MatchString(p) {
+	if !digiPath.MatchString(p) || (scope != ScopeFull && !(scope == ScopeRead && p == "/racetips")) {
 		return "", false, false
 	}
 	in, err := url.ParseQuery(rawQuery)
