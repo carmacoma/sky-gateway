@@ -29,6 +29,16 @@ func TestDigiUpstreamResolvesOnlyWhatItAllows(t *testing.T) {
 	if _, _, ok := d.Resolve("/meetings", "date=2026-10-26", ScopeRead, time.Now()); ok {
 		t.Error("a reader should not be served")
 	}
+	// A reader (the Tips Portal) may ask /racetips and nothing else: it carries the tipsters' ids.
+	u, _, ok = d.Resolve("/racetips", "server=a&raceNumber=3&evil=1&tabState=NSW&date=2026-10-26&locationCode=KEG", ScopeRead, time.Now())
+	if !ok || u != "https://digi.example/racetips?date=2026-10-26&locationCode=KEG&raceNumber=3&server=a&tabState=NSW" {
+		t.Errorf("a reader's racetips: %q %v", u, ok)
+	}
+	for _, p := range []string{"/racerunners", "/races", "/raceresults", "/rundown", "/getliverundown"} {
+		if _, _, ok := d.Resolve(p, "date=2026-10-26", ScopeRead, time.Now()); ok {
+			t.Errorf("a reader should not be served %s", p)
+		}
+	}
 	for _, p := range []string{"/", "/other", "/meetings/extra", "/../meetings", "/ott-tips"} {
 		if _, _, ok := d.Resolve(p, "date=2026-10-26", ScopeFull, time.Now()); ok {
 			t.Errorf("%q should not be served", p)
