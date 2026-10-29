@@ -161,3 +161,72 @@ func TestGuessingSilkCodesIsLimited(t *testing.T) {
 		t.Errorf("after the window: %d, want 404 (asked again)", got)
 	}
 }
+
+// TAB's own silk pictures are served with no key at /silks/tab/<name>: fetched once from <TAB root>/silk/<name> and kept, told as the image they are; a picture TAB does
+// not have is a 404 that is remembered, a reply that is not an image is a 502, and a name that is not one path segment of the usual characters is refused.
+func TestTabSilksAreServedWithoutAKey(t *testing.T) {
+	var hits, misses atomic.Int64
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.EscapedPath() {
+		case "/v1/tab-info-service/racing/silk/PURPLE%2C%20GOLD":
+			hits.Add(1)
+			_, _ = w.Write(append(append([]byte{}, pngSignature...), 1, 2, 3))
+		case "/v1/tab-info-service/racing/silk/STRIPES":
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>`))
+		case "/v1/tab-info-service/racing/silk/HTML":
+			_, _ = w.Write([]byte("<html>not a picture</html>"))
+		default:
+			misses.Add(1)
+			http.NotFound(w, r)
+		}
+	}))
+	defer host.Close()
+	up := newTabSilksUpstream(host.URL+"/v1/tab-info-service/racing/dates/", time.Hour, 100)
+	if up == nil || up.Name() != "tabsilks" {
+		t.Fatalf("upstream %+v", up)
+	}
+	h := NewHub([]Client{{Name: "server", Key: "server-key-0123456789", Scope: ScopeFull}}, "", false)
+	h.Add(up, NewEngine(up, &memStore{}))
+	srv := httptest.NewServer(h.Handler())
+	defer srv.Close()
+	get := func(path string) (*http.Response, []byte) {
+		res, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res, b
+	}
+	for i := 0; i < 3; i++ {
+		res, b := get("/silks/tab/PURPLE%2C%20GOLD")
+		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || len(b) != len(pngSignature)+3 || res.Header.Get("Access-Control-Allow-Origin") != "*" {
+			t.Fatalf("ask %d: %d %q %d bytes", i, res.StatusCode, res.Header.Get("Content-Type"), len(b))
+		}
+	}
+	if hits.Load() != 1 {
+		t.Errorf("TAB was asked %d times for one picture", hits.Load())
+	}
+	if res, _ := get("/silks/tab/STRIPES"); res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/svg+xml" {
+		t.Errorf("an SVG: %d %q", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	if res, _ := get("/silks/tab/HTML"); res.StatusCode != 502 {
+		t.Errorf("not a picture: %d", res.StatusCode)
+	}
+	for i := 0; i < 3; i++ {
+		if res, _ := get("/silks/tab/GONE"); res.StatusCode != 404 {
+			t.Errorf("a silk TAB does not have: %d", res.StatusCode)
+		}
+	}
+	if misses.Load() != 1 {
+		t.Errorf("TAB was asked %d times for a missing picture (one is enough)", misses.Load())
+	}
+	for _, p := range []string{"/silks/tab/", "/silks/tab/a/b", "/silks/tab/..%2Fdates", "/silks/tab/x?y=z%00"} {
+		if res, _ := get(p); res.StatusCode == 200 {
+			t.Errorf("%s should not be served", p)
+		}
+	}
+	if newTabSilksUpstream("ftp://x", time.Hour, 1) != nil || newTabSilksUpstream("", time.Hour, 1) != nil {
+		t.Error("an address that is not http(s) is refused")
+	}
+}

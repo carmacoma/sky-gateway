@@ -65,6 +65,10 @@ func main() {
 		feed += fmt.Sprintf(", %s=%s (a picture is fetched once, then kept)", s.Name(), s.base.Host)
 	}
 
+	if ts := newTabSilksUpstream(tab.base(), 7*24*time.Hour, 3); ts != nil { // TAB's own silks, for the runners Sky has none for (/silks/tab/<name>, no key)
+		add(ts)
+	}
+
 	mode := "live"
 	if cfg.CacheOnly {
 		mode = "cache only"
