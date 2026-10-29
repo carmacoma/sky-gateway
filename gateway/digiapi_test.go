@@ -223,3 +223,32 @@ func TestDigiResultCallsHaveTheirOwnLimiter(t *testing.T) {
 		t.Errorf("four result calls took %v: they waited behind the ordinary limiter", took)
 	}
 }
+
+// A reader (the Tips Portal) asking for /racetips does not queue behind the graphics system's own calls: with the DigiAPI's turns taken for a long time ahead it is told to ask
+// again later, at once, and the upstream is not asked; the full key still queues as before.
+func TestReaderDoesNotJoinALongDigiQueue(t *testing.T) {
+	var hits atomic.Int64
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte(`{"Tips":[{"Tipster":"Ann","TipsterID":"5"}]}`))
+	}))
+	defer api.Close()
+	up := newDigiUpstream(api.URL, time.Minute, time.Minute) // one call a minute: the second waits a minute
+	eng := NewEngine(up, &memStore{})
+	h := NewHub([]Client{{Name: "server", Key: "server-key-0123456789", Scope: ScopeFull}, {Name: "portal", Key: "portal-key-0123456789", Scope: ScopeRead}}, "", false)
+	h.Add(up, eng)
+	srv := httptest.NewServer(h.Handler())
+	defer srv.Close()
+	q := "/digiapi/racetips?date=2026-10-26&locationCode=NEW&raceNumber=1&server=a&tabState=NSW"
+	if r := request(t, srv, q, "portal-key-0123456789", nil); r.StatusCode != 200 || hits.Load() != 1 {
+		t.Fatalf("an idle queue: a reader is served: %d, %d calls", r.StatusCode, hits.Load())
+	}
+	// The queue is now a minute long (the next turn is a minute away).
+	r := request(t, srv, strings.Replace(q, "raceNumber=1", "raceNumber=2", 1), "portal-key-0123456789", nil)
+	if r.StatusCode != 503 || r.Header.Get("Retry-After") == "" || hits.Load() != 1 {
+		t.Fatalf("a long queue: the reader is sent away: %d, %d calls", r.StatusCode, hits.Load())
+	}
+	if eng.Backlog() > time.Minute+time.Second {
+		t.Errorf("the reader took a turn: backlog %v", eng.Backlog())
+	}
+}

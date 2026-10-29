@@ -301,6 +301,7 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 	g.mu.Lock()
 	delete(g.inflight, key)
 	var se *statusError
+	var qe *queueError
 	switch {
 	case err == nil:
 		g.mem[key] = ent
@@ -315,6 +316,8 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 		g.rejected[key] = rejection{at: time.Now(), err: se}
 	case ctx.Err() != nil && errors.Is(err, context.Canceled):
 		// The caller gave up (the server stopped asking, e.g. when a controller changed day); the API did nothing wrong, so the breaker is left alone.
+	case errors.As(err, &qe):
+		// The caller's time ran out while it waited for its turn in our limiter (a long queue is ours, not the upstream's): nothing was asked, the breaker is left alone.
 	default:
 		g.noteFailure(err)
 	}
@@ -371,7 +374,7 @@ func (g *Engine) fetchUpstream(ctx context.Context, u string) (*gwEntry, error) 
 			}
 		}
 		if werr := g.wait(ctx, u); werr != nil {
-			return nil, werr
+			return nil, &queueError{werr}
 		}
 		var body []byte
 		var retry bool
@@ -391,6 +394,20 @@ func (g *Engine) fetchUpstream(ctx context.Context, u string) (*gwEntry, error) 
 // ordinary one) and the gap after a request of that class. Each class has its own limiter, so the requests of one never wait behind another's.
 type Pacer interface {
 	Pace(u string) (class string, gap time.Duration)
+}
+
+// queueError is a caller's deadline (or giving up) while it waited in our own limiter for its turn: the upstream was never asked, so it says nothing about whether the
+// upstream is well and must not count towards opening the breaker.
+type queueError struct{ err error }
+
+func (e *queueError) Error() string { return e.err.Error() }
+func (e *queueError) Unwrap() error { return e.err }
+
+// Backlog is how long a request that asks now would wait in the limiter before it goes out.
+func (g *Engine) Backlog() time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return max(time.Until(g.nextSlot), 0)
 }
 
 // wait blocks until the limiter lets another request go out.

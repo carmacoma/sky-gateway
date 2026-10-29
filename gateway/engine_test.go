@@ -571,3 +571,31 @@ func TestGatewayBreakerIgnoresCallersWhoGaveUp(t *testing.T) {
 		t.Fatal("the breaker opened because callers gave up")
 	}
 }
+
+// A caller whose time runs out while it waits in our own limiter has not asked the upstream anything: that is not a failure of the upstream, so any number of them must not
+// open the breaker (they did, as the DigiAPI's calls were paused for ten minutes after "context deadline exceeded").
+func TestGatewayBreakerIgnoresDeadlinesInTheQueue(t *testing.T) {
+	f := newFakeTAB(t)
+	g := testGateway(t, f)
+	// Take the next slots far into the future, as a long queue does.
+	g.mu.Lock()
+	g.nextSlot = time.Now().Add(time.Hour)
+	g.mu.Unlock()
+	for i := 0; i < gwBreakAfter+2; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		_, err := g.Get(ctx, fmt.Sprintf("%s%s/meetings/R/V%d/races/1", tabOf(g).root, today(), i), 0, false)
+		cancel()
+		if err == nil {
+			t.Fatal("it should have run out of time in the queue")
+		}
+	}
+	if g.Status().Paused {
+		t.Fatal("the breaker opened because callers ran out of time in our own queue")
+	}
+	if f.hits.Load() != 0 {
+		t.Errorf("the upstream was asked %d times", f.hits.Load())
+	}
+	if g.Backlog() < 59*time.Minute {
+		t.Errorf("backlog %v", g.Backlog())
+	}
+}
