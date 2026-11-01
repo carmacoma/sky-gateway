@@ -13,7 +13,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -64,6 +64,7 @@ func envInt(k string, def int) int {
 }
 
 func main() {
+	setupLogging()
 	listen := env("LISTEN", ":8095")
 	w := NewWorld()
 	presentDay = os.Getenv("SIM_DAY")
@@ -73,6 +74,6 @@ func main() {
 	rt := newRouter(w, tab, tips)
 	go tab.card() // warm what the day's card needs (it parses a few hundred races), so the first request is not slow
 	go w.Run()
-	log.Printf("sim on %s: tab (%s, %d responses, time shift %s), control under /__sim/", listen, tab.source, tab.count, tab.shift)
-	log.Fatal(http.ListenAndServe(listen, rt))
+	slog.Info("sim", "listen", listen, "tab_source", tab.source, "tab_responses", tab.count, "tab_shift", tab.shift, "control", "/__sim/")
+	fatal("sim stopped", "err", http.ListenAndServe(listen, rt))
 }

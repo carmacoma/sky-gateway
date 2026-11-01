@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -332,7 +332,7 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 		return fallback(err)
 	}
 	if perr := g.cache.Put(ctx, u, ent.body); perr != nil {
-		log.Printf("cache %s: %v", key, perr)
+		slog.Warn("cache", "key", key, "err", perr)
 	}
 	return Result{Body: ent.body, Fetched: true}, nil
 }
@@ -358,7 +358,7 @@ func (g *Engine) noteFailure(err error) {
 	g.br.until = time.Now().Add(backoff)
 	g.br.reason = err.Error()
 	g.br.failures = 0
-	log.Printf("%s: pausing calls for %s after: %v", g.up.Label(), backoff.Round(time.Second), err)
+	slog.Warn("pausing calls", "upstream", g.up.Label(), "for", backoff.Round(time.Second), "err", err)
 }
 
 // fetchUpstream makes the request, retrying network errors and 5xx twice. Each

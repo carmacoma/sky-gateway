@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -250,7 +250,7 @@ func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
 	out, code := s.respond(r.URL.EscapedPath(), r.URL.RawQuery)
 	switch code {
 	case http.StatusNotFound:
-		log.Printf("404 %s", r.URL.RequestURI())
+		slog.Info("not found", "status", http.StatusNotFound, "path", r.URL.RequestURI())
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		w.Write(errNotFound)
@@ -259,7 +259,7 @@ func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
 		// The gateway tells the graphics server the data came from a stand-in by a host that is not tab.com.au; nothing more is needed here.
 		w.Write(out)
 	default:
-		log.Printf("%d %s: %s", code, r.URL.RequestURI(), out)
+		slog.Warn("error response", "status", code, "path", r.URL.RequestURI(), "body", string(out))
 		http.Error(w, string(out), code)
 	}
 }
@@ -302,7 +302,7 @@ func (s *tabAPI) add(path, rawQuery string, body []byte) {
 func (s *tabAPI) load(dataDir, fixturesDir string) {
 	entries, err := readRecording(dataDir)
 	if err != nil {
-		log.Printf("reading the recording: %v", err)
+		slog.Warn("reading the recording", "err", err)
 	}
 	for _, e := range entries {
 		path, query := splitURL(e.URL)

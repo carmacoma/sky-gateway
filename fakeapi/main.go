@@ -26,7 +26,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -77,6 +77,7 @@ func key(path, rawQuery string) string {
 }
 
 func main() {
+	setupLogging()
 	listen := env("LISTEN", ":8090")
 	data := env("FAKE_DATA", "fixtures/live")
 	fixtures := env("FAKE_FIXTURES", "fixtures")
@@ -92,8 +93,8 @@ func main() {
 	if env("FAKE_SHIFT", "true") != "false" {
 		s.shift = s.computeShift()
 	}
-	log.Printf("fake TAB API on %s: %s, %d responses, time shift %s, links point at %s", listen, s.source, s.count, s.shift.Round(time.Second), s.base)
-	log.Fatal(http.ListenAndServe(listen, s))
+	slog.Info("fake TAB API", "listen", listen, "source", s.source, "responses", s.count, "shift", s.shift.Round(time.Second), "links", s.base)
+	fatal("fake TAB API stopped", "err", http.ListenAndServe(listen, s))
 }
 
 func env(k, def string) string {
@@ -115,7 +116,7 @@ func (s *server) load(dataDir, fixturesDir string) {
 	st := &recording.Store{Dir: dataDir}
 	entries, err := st.All()
 	if err != nil {
-		log.Printf("reading the recording: %v", err)
+		slog.Warn("reading the recording", "err", err)
 	}
 	for _, e := range entries {
 		path, query := splitURL(e.URL)
@@ -245,7 +246,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	down := time.Now().Before(s.outageUntil)
 	s.mu.Unlock()
 	if down {
-		log.Printf("503 (outage) %s", r.URL.RequestURI())
+		slog.Info("outage", "status", http.StatusServiceUnavailable, "path", r.URL.RequestURI())
 		http.Error(w, `{"error":"fake outage"}`, http.StatusServiceUnavailable)
 		return
 	}
@@ -257,7 +258,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body, ok = s.made(r.URL.EscapedPath())
 	}
 	if !ok {
-		log.Printf("404 %s", r.URL.RequestURI())
+		slog.Info("not found", "status", http.StatusNotFound, "path", r.URL.RequestURI())
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		w.Write(errNotFound)
@@ -265,7 +266,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.process(body, r.URL.Path)
 	if err != nil {
-		log.Printf("500 %s: %v", r.URL.RequestURI(), err)
+		slog.Warn("processing failed", "status", http.StatusInternalServerError, "path", r.URL.RequestURI(), "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -426,14 +427,14 @@ func (s *server) admin(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.status[meeting+"/"+race] = status
 		s.mu.Unlock()
-		log.Printf("race %s %s is now %s", meeting, race, status)
+		slog.Info("race status changed", "meeting", meeting, "race", race, "status", status)
 		reply(map[string]any{"ok": true})
 	case "/__fake/outage":
 		secs, _ := strconv.Atoi(q.Get("seconds"))
 		s.mu.Lock()
 		s.outageUntil = time.Now().Add(time.Duration(secs) * time.Second)
 		s.mu.Unlock()
-		log.Printf("outage for %ds", secs)
+		slog.Info("outage", "seconds", secs)
 		reply(map[string]any{"ok": true})
 	case "/__fake/reset":
 		s.mu.Lock()

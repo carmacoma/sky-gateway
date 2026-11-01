@@ -5,7 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -84,9 +84,9 @@ func (h *Hub) Serve(ctx context.Context, addr string) {
 	for n := range h.ups {
 		names = append(names, "/"+n)
 	}
-	log.Printf("gateway on %s serving %s", addr, strings.Join(names, " "))
+	slog.Info("gateway serving", "addr", addr, "paths", strings.Join(names, " "))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Fatalf("gateway: %v", err)
+		fatal("gateway", "err", err)
 	}
 }
 
