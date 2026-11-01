@@ -81,7 +81,7 @@ func (d *digiUpstream) RewriteLinks(body []byte, _ string) []byte { return body 
 // on its profiles; nothing else of the DigiAPI is for it.
 func (d *digiUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) (string, bool, bool) {
 	p := "/" + strings.Trim(path, "/")
-	if !digiPath.MatchString(p) || (scope != ScopeFull && !(scope == ScopeRead && p == "/racetips")) {
+	if !digiPath.MatchString(p) || (scope != ScopeFull && (scope != ScopeRead || p != "/racetips")) {
 		return "", false, false
 	}
 	in, err := url.ParseQuery(rawQuery)

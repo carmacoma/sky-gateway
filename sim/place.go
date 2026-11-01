@@ -89,7 +89,7 @@ func replayPlace(race map[string]any, now time.Time, snaps map[int][]placeSnap, 
 	for _, x := range runners {
 		r, _ := x.(map[string]any)
 		n := 0
-		fmt.Sscan(fmt.Sprint(r["runnerNumber"]), &n)
+		_, _ = fmt.Sscan(fmt.Sprint(r["runnerNumber"]), &n) // a number that does not parse stays 0: no runner
 		list := snaps[n]
 		if len(list) == 0 {
 			continue
@@ -164,7 +164,7 @@ func replayApprox(v map[string]any, now time.Time, snaps []approxSnap, shift tim
 		}
 		ints := make([]int, len(sel))
 		for i, n := range sel {
-			fmt.Sscan(fmt.Sprint(n), &ints[i])
+			_, _ = fmt.Sscan(fmt.Sprint(n), &ints[i])
 		}
 		k := comboKey(ints)
 		pa, okA := a.prices[k]

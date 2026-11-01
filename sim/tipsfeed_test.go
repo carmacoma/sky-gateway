@@ -121,7 +121,7 @@ func TestSpecialPicksComeAsTwoRowsAndEmptyIsEmpty(t *testing.T) {
 	for k, v := range seen {
 		if len(v) == 2 {
 			specials++
-			if !(v[0] == 0 && v[1] == 1) {
+			if v[0] != 0 || v[1] != 1 {
 				t.Errorf("%s: a special pick should be Special 0 then Special 1, got %v", k, v)
 			}
 		} else if len(v) != 1 {

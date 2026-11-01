@@ -462,7 +462,7 @@ func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool
 		// A request that timed out would only time out again, so fall back to
 		// the cache now rather than spending two more timeouts.
 		var ne net.Error
-		return nil, !(errors.As(err, &ne) && ne.Timeout()), err
+		return nil, !errors.As(err, &ne) || !ne.Timeout(), err
 	}
 	defer resp.Body.Close()
 	body, err = io.ReadAll(io.LimitReader(resp.Body, 32<<20))

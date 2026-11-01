@@ -96,7 +96,7 @@ func replayTote(race map[string]any, now time.Time, lines map[int]toteLine, shif
 			continue
 		}
 		n := 0
-		fmt.Sscan(fmt.Sprint(r["runnerNumber"]), &n)
+		_, _ = fmt.Sscan(fmt.Sprint(r["runnerNumber"]), &n) // a number that does not parse stays 0: no runner
 		line := lines[n]
 		if len(line) == 0 {
 			continue

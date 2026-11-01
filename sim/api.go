@@ -68,32 +68,6 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// stub is an API that is routed but not built yet: it answers 501, so a caller sees the gap plainly.
-type stub struct {
-	name  string
-	paths []string
-	empty string
-}
-
-func (s *stub) Name() string { return s.name }
-func (s *stub) Match(path string) bool {
-	for _, p := range s.paths {
-		if path == p {
-			return true
-		}
-	}
-	return false
-}
-func (s *stub) Handler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "sim: the " + s.name + " fake is not built yet"})
-	})
-}
-func (s *stub) Empty() string        { return s.empty }
-func (s *stub) Apply(e Event) error  { return &unsupported{api: s.name, kind: e.Kind} }
-func (s *stub) Reset()               {}
-func (s *stub) Info() map[string]any { return map[string]any{"built": false} }
-
 type unsupported struct{ api, kind string }
 
 func (u *unsupported) Error() string {

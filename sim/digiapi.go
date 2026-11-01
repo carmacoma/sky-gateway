@@ -141,15 +141,6 @@ func stableID(parts ...string) string {
 
 func isoDay(date string) string { return date + "T00:00:00.000Z" }
 
-// start is a race's start time the way the DigiAPI writes it (no milliseconds).
-func start(s string) string {
-	t, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		return s
-	}
-	return t.UTC().Format("2006-01-02T15:04:05Z")
-}
-
 // status is Sky's word for a TAB race status: NotRun, Running (betting closed, the race on), Finished (the result is in, its dividends interim or final).
 func status(s string) string {
 	switch s {

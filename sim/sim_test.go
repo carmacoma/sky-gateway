@@ -321,7 +321,9 @@ func TestReplayPutsBackTheTotePrices(t *testing.T) {
 	tab.addTote(path, detail("3", `{"returnWin":4,"returnWinTime":"2026-10-25T03:00:00.000Z"},{"returnWin":5,"returnWinTime":"2026-10-25T02:00:00.000Z"}`), time.Date(2026, 10, 25, 4, 30, 0, 0, time.UTC))
 	at := func(now string) map[string]any {
 		var d map[string]any
-		json.Unmarshal(detail("9", `{"returnWin":9,"returnWinTime":"2026-10-25T09:00:00.000Z"}`), &d)
+		if err := json.Unmarshal(detail("9", `{"returnWin":9,"returnWinTime":"2026-10-25T09:00:00.000Z"}`), &d); err != nil {
+			t.Fatal(err)
+		}
 		n, _ := time.Parse(time.RFC3339, now)
 		replayTote(d, n, tab.tote[path], 0)
 		return d["runners"].([]any)[0].(map[string]any)["parimutuel"].(map[string]any)
@@ -340,7 +342,9 @@ func TestReplayPutsBackTheTotePrices(t *testing.T) {
 		t.Errorf("before the first price the first one stands: %v", p["returnWin"])
 	}
 	var d map[string]any
-	json.Unmarshal(detail("9", ""), &d)
+	if err := json.Unmarshal(detail("9", ""), &d); err != nil {
+		t.Fatal(err)
+	}
 	replayTote(d, time.Date(2026, 10, 25, 5, 0, 0, 0, time.UTC), tab.tote[path], 0)
 	if sc := d["runners"].([]any)[1].(map[string]any)["parimutuel"].(map[string]any); sc["returnWin"] != float64(0) {
 		t.Errorf("a scratched runner keeps its price: %v", sc["returnWin"])
@@ -360,7 +364,9 @@ func TestReplayDriftsPlaceAndExoticPricesBetweenCrawls(t *testing.T) {
 	tab.addPlace(path, detail("4", "20", "5"), t0.Add(2*time.Hour))
 	price := func(now time.Time, field string) any {
 		var d map[string]any
-		json.Unmarshal(detail("9", "9", "9"), &d)
+		if err := json.Unmarshal(detail("9", "9", "9"), &d); err != nil {
+			t.Fatal(err)
+		}
 		replayPlace(d, now, tab.place[path], 0)
 		r := d["runners"].([]any)[0].(map[string]any)
 		if field == "fixed" {
@@ -384,7 +390,9 @@ func TestReplayDriftsPlaceAndExoticPricesBetweenCrawls(t *testing.T) {
 	tab.addApprox(pool, []byte(`{"approximates":[{"selections":[1,2],"return":10},{"selections":[1,3],"return":0},{"selections":[2,3],"return":8}]}`), t0)
 	tab.addApprox(pool, []byte(`{"approximates":[{"selections":[1,2],"return":20},{"selections":[1,3],"return":6},{"selections":[2,3],"return":4}]}`), t0.Add(2*time.Hour))
 	var d map[string]any
-	json.Unmarshal([]byte(`{"approximates":[{"selections":[1,2],"return":99},{"selections":[1,3],"return":99},{"selections":[2,3],"return":99},{"selections":[3,4],"return":99}]}`), &d)
+	if err := json.Unmarshal([]byte(`{"approximates":[{"selections":[1,2],"return":99},{"selections":[1,3],"return":99},{"selections":[2,3],"return":99},{"selections":[3,4],"return":99}]}`), &d); err != nil {
+		t.Fatal(err)
+	}
 	replayApprox(d, t0.Add(time.Hour), tab.approx[pool], 0)
 	got := []any{}
 	for _, e := range d["approximates"].([]any) {
