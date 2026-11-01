@@ -6,7 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,16 +16,17 @@ import (
 )
 
 func main() {
+	setupLogging()
 	cfg, err := loadConfig()
 	if err != nil {
-		log.Fatal(err)
+		fatal("config", "err", err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	hub := NewHub(cfg.Clients, cfg.PublicBase, cfg.CacheOnly)
 	if weak := weakClients(cfg.Clients); len(weak) > 0 {
-		log.Printf("WARNING: the key of %s is one that is written in the repository or a placeholder, so anyone who has read the documentation can use it on this gateway (%s): make real ones, e.g. `openssl rand -hex 16`; scripts/dev-stack.sh and the live scripts do it for you", strings.Join(weak, ", "), cfg.Addr)
+		slog.Warn("weak client key: a key is one that is written in the repository or a placeholder, so anyone who has read the documentation can use it on this gateway: make real ones, e.g. `openssl rand -hex 16`; scripts/dev-stack.sh and the live scripts do it for you", "clients", strings.Join(weak, ", "), "addr", cfg.Addr)
 	}
 
 	// An upstream is added here with its own folder in the cache, its engine and a sweep of its files (see upstream.go): TAB, the
@@ -73,7 +74,7 @@ func main() {
 	if cfg.CacheOnly {
 		mode = "cache only"
 	}
-	log.Printf("config: %s, %d clients, %s=%s (%d requests/s)%s, cache %s", mode, len(cfg.Clients), tab.Name(), cfg.TabRoot, cfg.TabRPS, feed, cfg.DataDir)
+	slog.Info("config", "mode", mode, "clients", len(cfg.Clients), "upstream", tab.Name(), "root", cfg.TabRoot, "rps", cfg.TabRPS, "others", strings.TrimPrefix(feed, ", "), "cache", cfg.DataDir)
 	hub.Serve(ctx, cfg.Addr)
 }
 

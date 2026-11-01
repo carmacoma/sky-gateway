@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -140,7 +140,7 @@ func (s *fileStore) Sweep(now time.Time, maxAge time.Duration, maxBytes int64) i
 		}
 	}
 	if removed > 0 {
-		log.Printf("cache %s: removed %d old copies", s.dir, removed)
+		slog.Info("cache: removed old copies", "dir", s.dir, "removed", removed)
 	}
 	return removed
 }

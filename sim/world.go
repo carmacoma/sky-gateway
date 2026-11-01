@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"log"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -118,7 +118,7 @@ func (w *World) Apply(e Event) error {
 	if a == nil {
 		return fmt.Errorf("no API called %q", e.API)
 	}
-	log.Printf("event: %s %s %v", e.API, e.Kind, e.Params)
+	slog.Info("event", "api", e.API, "kind", e.Kind, "params", e.Params)
 	return a.Apply(e)
 }
 
@@ -139,7 +139,7 @@ func (w *World) Tick() {
 			w.mu.Lock()
 			e.err = err.Error()
 			w.mu.Unlock()
-			log.Printf("event failed: %v", err)
+			slog.Warn("event failed", "err", err)
 		}
 	}
 }
