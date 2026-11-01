@@ -565,7 +565,8 @@ func TestGatewayBreakerIgnoresCallersWhoGaveUp(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for i := 0; i < gwBreakAfter+2; i++ {
-		g.Get(ctx, fmt.Sprintf("%s%s/meetings/R/V%d/races/1", tabOf(g).root, today(), i), 0, false)
+		// Every call fails on the cancelled context; those errors are the point.
+		_, _ = g.Get(ctx, fmt.Sprintf("%s%s/meetings/R/V%d/races/1", tabOf(g).root, today(), i), 0, false)
 	}
 	if g.Status().Paused {
 		t.Fatal("the breaker opened because callers gave up")

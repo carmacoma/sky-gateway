@@ -301,7 +301,7 @@ func TestASlowOrOversizedClientIsCutOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go srv.Serve(ln)
+	go func() { _ = srv.Serve(ln) }() // Serve returns ErrServerClosed when the test closes the server
 	defer srv.Close()
 
 	c, err := net.Dial("tcp", ln.Addr().String())

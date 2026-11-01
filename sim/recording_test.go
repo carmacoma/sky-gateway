@@ -19,8 +19,12 @@ func TestACrawlFileIsARecording(t *testing.T) {
 		`{"url":"http://localhost:8081/tab/v1/tab-info-service/racing/dates/2026-10-30/meetings?jurisdiction=NSW","status":200,"fetchedAt":"2026-10-14T01:00:03Z","body":{"meetings":[{"meetingName":"LATER","fixedOddsOnly":true,"races":[]}]}}`,
 	} {
 		zw := gzip.NewWriter(&buf) // one member per line, as the crawl writes them
-		zw.Write([]byte(line + "\n"))
-		zw.Close()
+		if _, err := zw.Write([]byte(line + "\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	file := filepath.Join(t.TempDir(), "crawl.jsonl.gz")
 	if err := os.WriteFile(file, buf.Bytes(), 0o644); err != nil {

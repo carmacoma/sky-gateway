@@ -423,10 +423,10 @@ func TestDigiStartComesInBothFormats(t *testing.T) {
 	forms := map[string]bool{}
 	for _, v := range []string{"KGR", "RAN", "NEW", "WAT", "QEN", "BAL", "HSV", "DUB", "GAW", "TOW"} {
 		s := startOf(&digiMeeting{tabMeeting: tabMeeting{Venue: v}}, r)
-		switch {
-		case s == "2026-10-24T03:00:00Z":
+		switch s {
+		case "2026-10-24T03:00:00Z":
 			forms["Z"] = true
-		case s == "2026-10-24T14:00:00+11:00":
+		case "2026-10-24T14:00:00+11:00":
 			forms["local"] = true
 		default:
 			t.Errorf("start %q for %s", s, v)
