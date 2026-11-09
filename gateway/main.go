@@ -30,7 +30,7 @@ func main() {
 	}
 
 	// An upstream is added here with its own folder in the cache, its engine and a sweep of its files (see upstream.go): TAB, the
-	// third-party tips feed when TIPS_FEED_URL is set, and the Data-DigiAPI when DIGIAPI_URL is.
+	// third-party tips feed when TIPS_FEED_URL is set, the Data-DigiAPI when DIGIAPI_URL is, and Racing and Sports when RAS_URL is.
 	add := func(up Upstream) {
 		store := &fileStore{dir: filepath.Join(cfg.DataDir, up.Name())}
 		eng := NewEngine(up, store)
@@ -64,6 +64,13 @@ func main() {
 	if s := newSilksUpstream(cfg.SilksURL, 7*24*time.Hour, 5); s != nil {
 		add(s)
 		feed += fmt.Sprintf(", %s=%s (a picture is fetched once, then kept)", s.Name(), s.base.Host)
+	}
+
+	if cfg.RasURL != "" {
+		if r := newRasUpstream(cfg.RasURL, cfg.RasTTL, cfg.RasRPS, cfg.rasAuth()); r != nil {
+			add(r)
+			feed += fmt.Sprintf(", %s=%s (%d a second at most, %s)", r.Name(), r.endpoint.Host, cfg.RasRPS, r.auth.mode())
+		}
 	}
 
 	if ts := newTabSilksUpstream(tab.base(), 7*24*time.Hour, 3); ts != nil { // TAB's own silks, for the runners Sky has none for (/silks/tab/<name>, no key)
