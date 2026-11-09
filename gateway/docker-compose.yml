@@ -33,6 +33,14 @@ services:
       DIGIAPI_RESULT_MS: ${DIGIAPI_RESULT_MS:-0}
       # Sky's silks host (a plain image host): the gateway fetches each runner's picture once and serves it, with no key, at /silks/JC<SilkColor>.png. Empty: not served.
       SILKS_HOST_URL: ${SILKS_HOST_URL:-}
+      # Racing and Sports' GraphQL API (docs/RAS.md), served at /ras/... to a full key. A token: RAS_TOKEN (DEMO), or the account's client ID and secret. Empty RAS_URL: not served.
+      RAS_URL: ${RAS_URL:-}
+      RAS_TOKEN: ${RAS_TOKEN:-}
+      RAS_TOKEN_URL: ${RAS_TOKEN_URL:-https://sso.dev.racingandsports.com/realms/ras/protocol/openid-connect/token}
+      RAS_CLIENT_ID: ${RAS_CLIENT_ID:-}
+      RAS_CLIENT_SECRET: ${RAS_CLIENT_SECRET:-}
+      RAS_SECONDS: ${RAS_SECONDS:-30}
+      RAS_RPS: ${RAS_RPS:-2}
       GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:-}
       # Serve only what the cache holds and never call the API, e.g. to restart without hitting it.
       CACHE_ONLY: ${CACHE_ONLY:-false}

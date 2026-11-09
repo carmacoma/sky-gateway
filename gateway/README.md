@@ -82,12 +82,18 @@ A response also carries `x-data-fetched: 1` when this request made an upstream c
 | `SILKS_HOST_URL` | none | Sky's silks host (`silks.go`), e.g. `https://silks.skyracing.com.au`: a plain image host. The gateway fetches a runner's picture (`/silks/JC<SilkColor>.png`) once, keeps it on its disk, and serves it at its own `/silks/JC<SilkColor>.png` **with no key** (a browser's `<img>` cannot send one): that one path, GET and HEAD only, digits only. A code the host does not have is a 404, remembered for ten minutes; because the path needs no key, a client that tries code after code is limited: after 60 such misses in a minute the gateway answers 429 (`Retry-After: 30`) for any code it has no copy of and does not ask the host, until the minute has passed (pictures it already holds are still served). |
 | `DIGIAPI_SECONDS` | `30` | how long a copy of an answer is reused |
 | `DIGIAPI_INTERVAL_MS` | `5000` | the least time between two calls to it, in milliseconds. The API allowed one every 5 seconds at first; for today's crawl Brendan has permission for five a second (`200`) |
+| `RAS_URL` | none | Racing and Sports' GraphQL endpoint (`ras.go`, `docs/RAS.md`), e.g. `https://demogql.dev.racingandsports.com/query`. Served to a `full` key only, as three named questions (`/ras/meetings?date=`, `/ras/race?id=`, `/ras/running?id=`): the gateway builds the GraphQL itself and takes none from a caller |
+| `RAS_TOKEN` | none | a fixed bearer token for it, e.g. the public `DEMO`. Either this or the client settings below |
+| `RAS_CLIENT_ID`, `RAS_CLIENT_SECRET` | none | the account's client: the gateway exchanges them for a token (`client_credentials`) and renews it a minute before it expires. The secret and the token are never logged |
+| `RAS_TOKEN_URL` | the dev realm's | where the client settings are exchanged for a token |
+| `RAS_SECONDS` | `30` | how long an answer about a race that is near is reused (a race hours away, a final one, and sectionals that are in are kept longer; an answer with GraphQL errors 5 seconds) |
+| `RAS_RPS` | `2` | most requests a second to it |
 
 The gateway speaks plain HTTP. Put it behind the TLS front door (or a reverse proxy) for anything off a trusted network, and set `GATEWAY_PUBLIC_BASE` to its public address.
 
 ## Adding an upstream
 
-An upstream is a type that satisfies `Upstream` (`upstream.go`): its name (the first path segment and the cache folder), a label for logs, its request budget, how long each kind of its data is worth keeping (`TTL`), how a request path maps to its URL for each scope (`Resolve`), and how its own links are pointed back at the gateway (`RewriteLinks`). `tab.go` is the example. Then `main.go` builds it with `NewEngine(upstream, &fileStore{dir: ...})` and `hub.Add(...)`. The engine, the cache, the breaker, the keys and the HTTP side are already shared.
+An upstream is a type that satisfies `Upstream` (`upstream.go`): its name (the first path segment and the cache folder), a label for logs, its request budget, how long each kind of its data is worth keeping (`TTL`), how a request path maps to its URL for each scope (`Resolve`), and how its own links are pointed back at the gateway (`RewriteLinks`). `tab.go` is the example. An upstream that needs a credential on each request also satisfies `Authorizer` (`engine.go`; `ras.go` is the example): the credential goes in a header, never the URL. Then `main.go` builds it with `NewEngine(upstream, &fileStore{dir: ...})` and `hub.Add(...)`. The engine, the cache, the breaker, the keys and the HTTP side are already shared.
 
 ## Tests
 
