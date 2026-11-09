@@ -28,6 +28,12 @@ type Config struct {
 	DigiResult time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
 	SilksURL   string        // SILKS_HOST_URL: Sky's silks host (see silks.go), e.g. https://silks.skyracing.com.au; empty leaves it out
 	DigiGap    time.Duration // DIGIAPI_INTERVAL_MS: the least time between two calls to it (5000 until the API allowed more; 200 is five a second)
+	RasURL     string        // RAS_URL: Racing and Sports' GraphQL endpoint (see ras.go), e.g. https://demogql.dev.racingandsports.com/query; empty leaves it out
+	RasTTL     time.Duration // RAS_SECONDS: how long a copy of an answer is reused for a race that is near (see TTL in ras.go)
+	RasRPS     int           // RAS_RPS: most requests a second to it
+	// How the gateway gets RAS's bearer token: RAS_TOKEN, a fixed one (the public DEMO token), or the account's RAS_CLIENT_ID and RAS_CLIENT_SECRET,
+	// exchanged at RAS_TOKEN_URL for a token that is renewed before it expires. Never logged.
+	RasToken, RasTokenURL, RasClientID, RasSecret string
 }
 
 func loadConfig() (Config, error) {
@@ -49,6 +55,22 @@ func loadConfig() (Config, error) {
 		DigiTTL:    time.Duration(envInt("DIGIAPI_SECONDS", 30)) * time.Second,
 		DigiResult: time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
 		DigiGap:    time.Duration(envInt("DIGIAPI_INTERVAL_MS", 5000)) * time.Millisecond,
+		RasURL:     env("RAS_URL", ""),
+		RasTTL:     time.Duration(envInt("RAS_SECONDS", 30)) * time.Second,
+		RasRPS:     envInt("RAS_RPS", 2),
+		RasToken:   env("RAS_TOKEN", ""),
+		// The dev realm's sign-in server: the one the account in use was issued on (docs/RAS.md).
+		RasTokenURL: env("RAS_TOKEN_URL", "https://sso.dev.racingandsports.com/realms/ras/protocol/openid-connect/token"),
+		RasClientID: env("RAS_CLIENT_ID", ""),
+		RasSecret:   env("RAS_CLIENT_SECRET", ""),
+	}
+	if c.RasURL != "" {
+		if c.rasAuth() == nil {
+			return c, fmt.Errorf("RAS_URL is set but there is no way to get a token: set RAS_TOKEN, or RAS_CLIENT_ID and RAS_CLIENT_SECRET (with RAS_TOKEN_URL an http(s) address)")
+		}
+		if newRasUpstream(c.RasURL, c.RasTTL, c.RasRPS, c.rasAuth()) == nil {
+			return c, fmt.Errorf("RAS_URL %q is not an http(s) address with a path", c.RasURL)
+		}
 	}
 	if c.FeedURL != "" && newFeedUpstream(c.FeedURL, c.FeedTTL, 1) == nil {
 		return c, fmt.Errorf("TIPS_FEED_URL %q is not an http(s) address with a path", c.FeedURL)
@@ -62,6 +84,11 @@ func loadConfig() (Config, error) {
 	clients, err := parseClients(env("GATEWAY_CLIENTS", ""), env("GATEWAY_KEY", ""))
 	c.Clients = clients
 	return c, err
+}
+
+// rasAuth is how the RAS token is got, from the settings: nil if there is no way.
+func (c Config) rasAuth() *rasAuth {
+	return newRasAuth(c.RasToken, c.RasTokenURL, c.RasClientID, c.RasSecret)
 }
 
 // parseClients reads "name:key" or "name:key:full" items, separated by commas. The older single GATEWAY_KEY is one reader called "default".

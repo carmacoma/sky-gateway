@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -450,6 +451,14 @@ func (g *Engine) wait(ctx context.Context, u string) error {
 	return nil
 }
 
+// Authorizer is an upstream that needs a credential on each request (ras.go: a bearer token). Authorize adds it to the request; the credential goes in
+// a header, never the URL, so it is in no cache key, log line or error. After a 401, Unauthorized is told, and it says whether asking once more is
+// worth it (a token it has just dropped, so the next Authorize fetches a new one).
+type Authorizer interface {
+	Authorize(ctx context.Context, req *http.Request) error
+	Unauthorized() bool
+}
+
 func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -457,6 +466,12 @@ func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
+	auth, _ := g.up.(Authorizer)
+	if auth != nil {
+		if err := auth.Authorize(ctx, req); err != nil {
+			return nil, false, err // no credential (the sign-in server refused or could not be reached): counts towards the breaker like any failure
+		}
+	}
 	resp, err := g.client.Do(req)
 	if err != nil {
 		// A request that timed out would only time out again, so fall back to
@@ -470,14 +485,33 @@ func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool
 		return nil, true, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		msg := fmt.Sprintf("GET %s: %s: %s", u, resp.Status, describeErrorBody(body))
+		msg := fmt.Sprintf("GET %s: %s: %s", shortURL(u), resp.Status, describeErrorBody(body))
 		se := &statusError{code: resp.StatusCode, msg: msg}
 		if s, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && s > 0 {
 			se.retryAfter = time.Duration(s) * time.Second
 		}
+		if resp.StatusCode == http.StatusUnauthorized && auth != nil && auth.Unauthorized() {
+			return nil, true, se // the token had expired or been revoked: ask once more with a new one
+		}
 		return nil, resp.StatusCode >= 500, se
 	}
 	return body, false, nil
+}
+
+// shortURL is u as an error message names it: a query of more than shortQuery characters (a GraphQL document, ras.go) is cut, with the operation's
+// name kept when it has one, so the message says which question failed without a kilobyte of query text.
+func shortURL(u string) string {
+	const shortQuery = 160
+	p, err := url.Parse(u)
+	if err != nil || len(p.RawQuery) <= shortQuery {
+		return u
+	}
+	op := ""
+	if name := p.Query().Get("operationName"); name != "" {
+		op = " (" + name + ")"
+	}
+	p.RawQuery = p.RawQuery[:shortQuery] + "..."
+	return p.String() + op
 }
 
 // EngineStatus is what /gateway/status reports.
