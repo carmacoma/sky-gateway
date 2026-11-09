@@ -42,6 +42,7 @@ services:
       RAS_SECONDS: ${RAS_SECONDS:-30}
       RAS_RPS: ${RAS_RPS:-2}
       GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       # Serve only what the cache holds and never call the API, e.g. to restart without hitting it.
       CACHE_ONLY: ${CACHE_ONLY:-false}
       # How long a cached response is kept without being rewritten, and the most the cache may hold.
