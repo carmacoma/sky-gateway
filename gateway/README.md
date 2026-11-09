@@ -34,6 +34,7 @@ Every request needs `x-gateway-key`, and the key says who is asking and what the
 | `GET /tab/v1/tab-info-service/racing/dates` | TAB's list of dates |
 | `GET /tab/v1/tab-info-service/racing/dates/<date>/meetings` | a day's meetings |
 | `GET /tab/v1/tab-info-service/racing/dates/<date>/meetings/<R\|H\|G>/<venue>/races/<n>` | one race |
+| `GET /tab/v1/tab-info-service/racing/next-to-go/races` | TAB's next-to-go list: the races still to close, soonest first, every code (kept 10 seconds; both scopes) |
 | `GET /gateway/status` | what each upstream's engine has done (requests, cache hits, stale answers, the breaker) |
 | `GET /healthz` | `ok`, no key needed: for a health check |
 

@@ -59,6 +59,7 @@ var (
 	gwFarAfter      = 60 * time.Minute
 	gwMidAfter      = 15 * time.Minute
 	gwDefaultListTL = 20 * time.Second
+	gwNextToGoTTL   = 10 * time.Second // the next-to-go list: a race leaves it when it closes
 )
 
 var (
@@ -96,6 +97,9 @@ func (t *tabUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 	}
 	if strings.HasSuffix(path, "/dates") {
 		return gwDatesTTL
+	}
+	if strings.HasSuffix(path, "/next-to-go/races") {
+		return gwNextToGoTTL
 	}
 	return gwNearTTL
 }
@@ -160,6 +164,9 @@ var (
 	// fullPath is any path under /dates made of ordinary segments: no empty or dot segments, so it cannot climb out of the API. A segment may have
 	// parentheses, as futures markets and overseas venues do ("Golden Eagle (All In)", "Southwell (GBR)").
 	fullPath = regexp.MustCompile(`^/dates(/[A-Za-z0-9%_~()-][A-Za-z0-9%_.~()-]{0,59}){0,14}/?$`)
+	// servedNextToGo is TAB's next-to-go list: the races still to close across every code, soonest first, as the strip on TAB's site shows them. It is
+	// one URL about now, so a reader may ask for it too: it cannot be used to sweep the API.
+	servedNextToGo = regexp.MustCompile(`^/next-to-go/races/?$`)
 )
 
 // Resolve maps a request path (the part after /tab, which repeats the upstream's own path) to the TAB URL.
@@ -171,6 +178,7 @@ func (t *tabUpstream) Resolve(path, rawQuery string, scope Scope, now time.Time)
 	sub := strings.TrimPrefix(path, bp)
 	var date string
 	switch {
+	case servedNextToGo.MatchString(sub):
 	case scope == ScopeFull:
 		if !fullPath.MatchString(sub) {
 			return "", false, false
