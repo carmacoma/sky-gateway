@@ -17,7 +17,8 @@ import (
 // rasUpstream is Racing and Sports' GraphQL API (docs/RAS.md). We take from it only what TAB does not have: speed maps, RAS comments, ratings, gear
 // changes, silks, and after a race its sectional times and in-running positions.
 //
-// A caller does not send GraphQL. It asks one of the named questions below (/ras/meetings?date=..., /ras/race?id=..., /ras/running?id=...), and the
+// A caller does not send GraphQL. It asks one of the named questions below (/ras/meetings?date=..., /ras/speedmaps?date=..., /ras/race?id=...,
+// /ras/running?id=...), and the
 // gateway turns that into a fixed query document with checked variables, asked as a GET (the API takes queries as GET, which keeps the engine's
 // one way of asking). So nothing can ask the API anything else, every question is one cache entry, and the documents are sized under the API's
 // complexity limit (10,000 points a query). Only the full scope may ask.
@@ -57,6 +58,21 @@ type rasVar struct {
 	param, name string // the caller's query parameter, and the GraphQL variable it becomes
 	re          *regexp.Regexp
 	required    bool
+	// value turns the checked parameter into the variable's JSON value (a list, say); nil: the parameter as a string.
+	value func(string) any
+}
+
+// rasList is a comma-separated parameter as a list.
+func rasList(s string) any { return strings.Split(s, ",") }
+
+// rasJurisdictions is AUS-NSW,AUS-VIC as RAS's TrackJurisdictionInput list.
+func rasJurisdictions(s string) any {
+	var out []map[string]string
+	for _, p := range strings.Split(s, ",") {
+		country, region, _ := strings.Cut(p, "-")
+		out = append(out, map[string]string{"countryCode": country, "region": region})
+	}
+	return out
 }
 
 var (
@@ -64,10 +80,13 @@ var (
 	// RAS graph IDs are opaque base64 text (cmFzOjE6UmFjZTo0MTA1MzAw); cursors are longer base64.
 	rasID     = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{4,128}$`)
 	rasCursor = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{1,512}$`)
+	// A list of racing codes (THOROUGHBRED,HARNESS) and of places, each a track's ISO alpha-3 country and its state or region (AUS-NSW,AUS-VIC).
+	rasCodes  = regexp.MustCompile(`^(THOROUGHBRED|HARNESS|GREYHOUND|ARABIAN)(,(THOROUGHBRED|HARNESS|GREYHOUND|ARABIAN)){0,3}$`)
+	rasPlaces = regexp.MustCompile(`^[A-Z]{3}-[A-Za-z]{2,4}(,[A-Z]{3}-[A-Za-z]{2,4}){0,9}$`)
 )
 
 // rasQueries are the questions served, by the path after /ras. Complexity, measured against the API on 2026-11-09: meetings about 7,250 a page,
-// race about 4,400, running about 4,700, so each stays under the 10,000 limit with room for a large field.
+// speedmaps about 8,250 a page, race about 4,400, running about 4,700, so each stays under the 10,000 limit.
 var rasQueries = map[string]rasQuery{
 	// A day's meetings, 40 a page, with each meeting's races (number, start, status) and the providers' own IDs, to match them to TAB's venues.
 	// More than 40 meetings: ask again with after=<pageInfo.endCursor>.
@@ -86,6 +105,32 @@ var rasQueries = map[string]rasQuery{
 		}`,
 		vars: []rasVar{
 			{param: "date", name: "date", re: rasDate, required: true},
+			{param: "after", name: "after", re: rasCursor},
+		},
+	},
+	// A day's speed maps in one question, without finding the meetings first (the way RAS's own example does it, docs/RAS.md): the races of that
+	// local date, of the racing codes asked for (codes=THOROUGHBRED,HARNESS) at tracks in the places asked for (places=AUS-NSW,AUS-VIC; none: all the
+	// account may read), 30 a page, each with RAS's speed map and every runner's pace word. More than 30 races: ask again with after=<endCursor>. A map
+	// whose entries.totalCount is more than the entries returned, or whose pageInfo.hasNextPage is true, is incomplete.
+	"/speedmaps": {
+		op: "RasSpeedMaps",
+		doc: `query RasSpeedMaps($date: Date!, $codes: [RacingCode!], $places: [TrackJurisdictionInput!], $after: Cursor) {
+			races(filter: {fromDate: $date, throughDate: $date, racingCodes: $codes, trackJurisdictions: $places}, first: 30, after: $after) {
+				nodes {
+					id number name scheduledStartAt
+					meeting { id date racingCode track { name country region } }
+					speedMaps(first: 1) {
+						nodes { id phase source { code } entries(first: 25) { totalCount nodes { availability description expectedPosition score scoreScale run { runnerNumber entryStatus } } } }
+						pageInfo { hasNextPage }
+					}
+				}
+				pageInfo { hasNextPage endCursor }
+			}
+		}`,
+		vars: []rasVar{
+			{param: "date", name: "date", re: rasDate, required: true},
+			{param: "codes", name: "codes", re: rasCodes, value: rasList},
+			{param: "places", name: "places", re: rasPlaces, value: rasJurisdictions},
 			{param: "after", name: "after", re: rasCursor},
 		},
 	},
@@ -144,7 +189,7 @@ func (r *rasUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) (
 	if err != nil {
 		return "", false, false
 	}
-	vars := map[string]string{}
+	vars := map[string]any{}
 	for _, v := range q.vars {
 		val := in.Get(v.param)
 		if val == "" {
@@ -156,7 +201,11 @@ func (r *rasUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) (
 		if !v.re.MatchString(val) {
 			return "", false, false
 		}
-		vars[v.name] = val
+		if v.value != nil {
+			vars[v.name] = v.value(val)
+		} else {
+			vars[v.name] = val
+		}
 	}
 	vj, err := json.Marshal(vars) // keys in order, so one question is one URL
 	if err != nil {
@@ -213,6 +262,9 @@ func (r *rasUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 	op := ""
 	if p, err := url.Parse(u); err == nil {
 		op = p.Query().Get("operationName")
+	}
+	if op != "RasRace" && op != "RasRunning" {
+		return r.ttl // a day-wide question (meetings, speed maps): r.ttl
 	}
 	if op == "RasRunning" {
 		in := len(race.Sectionals.Nodes) > 0
