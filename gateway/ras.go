@@ -85,7 +85,7 @@ var (
 	rasPlaces = regexp.MustCompile(`^[A-Z]{3}-[A-Za-z]{2,4}(,[A-Z]{3}-[A-Za-z]{2,4}){0,9}$`)
 )
 
-// rasQueries are the questions served, by the path after /ras. Complexity, measured against the API on 2026-11-09: meetings about 7,250 a page,
+// rasQueries are the questions served, by the path after /ras. Complexity, measured against the API on 2026-11-09: meetings about 7,800 a page,
 // speedmaps about 8,250 a page, race about 4,400, running about 4,700, so each stays under the 10,000 limit.
 var rasQueries = map[string]rasQuery{
 	// A day's meetings, 40 a page, with each meeting's races (number, start, status) and the providers' own IDs, to match them to TAB's venues.
@@ -96,7 +96,7 @@ var rasQueries = map[string]rasQuery{
 			meetings(filter: {date: $date}, first: 40, after: $after) {
 				nodes {
 					id date racingCode firstRaceAt
-					track { id name abbreviation country region timeZone }
+					track { id name abbreviation country region timeZone externalIds(first: 3) { nodes { value source { code } } } }
 					externalIds(first: 5) { nodes { value source { code } } }
 					races(first: 20) { nodes { id number name status scheduledStartAt } }
 				}
