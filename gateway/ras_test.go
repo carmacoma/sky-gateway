@@ -52,6 +52,13 @@ func TestRasResolvesOnlyNamedQuestions(t *testing.T) {
 	if u, _, ok = r.Resolve("/speedmaps", "date=2026-11-03", ScopeFull, time.Now()); !ok || !strings.Contains(u, "variables=%7B%22date%22%3A%222026-11-03%22%7D") {
 		t.Errorf("speed maps with no codes or places (all the account may read): %q %v", u, ok)
 	}
+	u, _, ok = r.Resolve("/meetingspeedmaps", "id=cmFzOjE6TWVldGluZzo0NzYyMzA", ScopeFull, time.Now())
+	if p, _ := url.Parse(u); !ok || p.Query().Get("operationName") != "RasMeetingSpeedMaps" || p.Query().Get("variables") != `{"id":"cmFzOjE6TWVldGluZzo0NzYyMzA"}` {
+		t.Errorf("one meeting's speed maps: %q %v", u, ok)
+	}
+	if _, _, ok := r.Resolve("/meetingspeedmaps", "", ScopeFull, time.Now()); ok {
+		t.Error("a meeting's speed maps need its id")
+	}
 	if _, _, ok := r.Resolve("/meetings", "date=2026-11-09", ScopeRead, time.Now()); ok {
 		t.Error("a reader should not be served")
 	}

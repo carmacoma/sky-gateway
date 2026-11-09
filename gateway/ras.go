@@ -86,7 +86,7 @@ var (
 )
 
 // rasQueries are the questions served, by the path after /ras. Complexity, measured against the API on 2026-11-09: meetings about 7,800 a page,
-// speedmaps about 8,250 a page, race about 4,400, running about 4,700, so each stays under the 10,000 limit.
+// speedmaps about 8,250 a page, meetingspeedmaps about 5,400, race about 4,400, running about 4,700, so each stays under the 10,000 limit.
 var rasQueries = map[string]rasQuery{
 	// A day's meetings, 40 a page, with each meeting's races (number, start, status) and the providers' own IDs, to match them to TAB's venues.
 	// More than 40 meetings: ask again with after=<pageInfo.endCursor>.
@@ -133,6 +133,28 @@ var rasQueries = map[string]rasQuery{
 			{param: "places", name: "places", re: rasPlaces, value: rasJurisdictions},
 			{param: "after", name: "after", re: rasCursor},
 		},
+	},
+	// One meeting's races and their RAS speed maps (the meeting's RAS ID from /meetings), up to 20 races: what the graphics server asks for the venues
+	// the controllers have chosen (docs/RAS.md). A map whose entries.totalCount is more than the entries returned is incomplete.
+	"/meetingspeedmaps": {
+		op: "RasMeetingSpeedMaps",
+		doc: `query RasMeetingSpeedMaps($id: ID!) {
+			meeting(id: $id) {
+				id date racingCode
+				track { id name country region }
+				races(first: 20) {
+					nodes {
+						id number name scheduledStartAt
+						speedMaps(first: 1) {
+							nodes { id phase source { code } entries(first: 25) { totalCount nodes { availability description expectedPosition score scoreScale run { runnerNumber entryStatus } } } }
+							pageInfo { hasNextPage }
+						}
+					}
+					pageInfo { hasNextPage }
+				}
+			}
+		}`,
+		vars: []rasVar{{param: "id", name: "id", re: rasID, required: true}},
 	},
 	// One race before it runs: its comments and speed maps, and each runner's silks, gear changes, comments and ratings.
 	"/race": {
