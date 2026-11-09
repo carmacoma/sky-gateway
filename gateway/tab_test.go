@@ -36,12 +36,24 @@ func TestTabResolve(t *testing.T) {
 		{"climbing out", bp + "/dates/../x", "", ScopeFull, "", false, false},
 		{"an empty segment", bp + "/dates/a//b", "", ScopeFull, "", false, false},
 		{"not under dates", bp + "/meetings", "", ScopeFull, "", false, false},
+		{"next to go", bp + "/next-to-go/races", "", ScopeFull, "https://api.beta.tab.com.au/v1/tab-info-service/racing/next-to-go/races?jurisdiction=NSW", false, true},
+		{"next to go for a reader, its query ignored", bp + "/next-to-go/races/", "maxRaces=99", ScopeRead, "https://api.beta.tab.com.au/v1/tab-info-service/racing/next-to-go/races?jurisdiction=NSW", false, true},
+		{"next to go with a full caller's query", bp + "/next-to-go/races", "maxRaces=5", ScopeFull, "https://api.beta.tab.com.au/v1/tab-info-service/racing/next-to-go/races?jurisdiction=NSW&maxRaces=5", false, true},
+		{"nothing else under next to go", bp + "/next-to-go/meetings", "", ScopeFull, "", false, false},
 	}
 	for _, c := range cases {
 		got, cacheOnly, ok := up.Resolve(c.path, c.query, c.scope, now)
 		if ok != c.ok || got != c.want || cacheOnly != c.cacheOnly {
 			t.Errorf("%s: got (%q, cacheOnly %v, ok %v), want (%q, %v, %v)", c.name, got, cacheOnly, ok, c.want, c.cacheOnly, c.ok)
 		}
+	}
+}
+
+// The next-to-go list changes as races close, so a copy is good for 10 seconds.
+func TestNextToGoTTL(t *testing.T) {
+	up := newTabUpstream("https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/", "NSW", 4, 0)
+	if got := up.TTL("https://api.beta.tab.com.au/v1/tab-info-service/racing/next-to-go/races?jurisdiction=NSW", []byte(`{"races":[]}`), time.Now()); got != gwNextToGoTTL || got != 10*time.Second {
+		t.Errorf("next to go TTL %s", got)
 	}
 }
 
