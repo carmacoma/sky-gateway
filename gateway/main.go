@@ -61,6 +61,11 @@ func main() {
 		feed += fmt.Sprintf(", %s=%s (one call every %s at most%s)", d.Name(), d.base.Host, cfg.DigiGap, resultNote(cfg.DigiResult))
 	}
 
+	if st := newSkyTracksUpstream(cfg.SkyTracksURL, cfg.SkyTracksTTL); st != nil {
+		add(st)
+		feed += fmt.Sprintf(", %s=%s%s (kept %s)", st.Name(), st.target.Host, st.target.Path, cfg.SkyTracksTTL)
+	}
+
 	if s := newSilksUpstream(cfg.SilksURL, 7*24*time.Hour, 5); s != nil {
 		add(s)
 		feed += fmt.Sprintf(", %s=%s (a picture is fetched once, then kept)", s.Name(), s.base.Host)
