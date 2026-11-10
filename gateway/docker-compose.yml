@@ -44,6 +44,14 @@ services:
       RAS_CLIENT_SECRET: ${RAS_CLIENT_SECRET:-}
       RAS_SECONDS: ${RAS_SECONDS:-30}
       RAS_RPS: ${RAS_RPS:-2}
+      # BetMakers' RaceOdds GraphQL API (gateway/betmakers.go), served at /betmakers/... to a full key. A token: BETMAKERS_TOKEN (DEMO-ALL on integration), or the account's client ID and secret. Empty BETMAKERS_URL: not served.
+      BETMAKERS_URL: ${BETMAKERS_URL:-}
+      BETMAKERS_TOKEN: ${BETMAKERS_TOKEN:-}
+      BETMAKERS_TOKEN_URL: ${BETMAKERS_TOKEN_URL:-https://issuer.coreapi.gcpintau.tbm.sh/oauth2/token}
+      BETMAKERS_CLIENT_ID: ${BETMAKERS_CLIENT_ID:-}
+      BETMAKERS_CLIENT_SECRET: ${BETMAKERS_CLIENT_SECRET:-}
+      BETMAKERS_SECONDS: ${BETMAKERS_SECONDS:-15}
+      BETMAKERS_RPS: ${BETMAKERS_RPS:-4}
       GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Serve only what the cache holds and never call the API, e.g. to restart without hitting it.
