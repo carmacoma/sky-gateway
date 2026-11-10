@@ -252,3 +252,38 @@ func TestReaderDoesNotJoinALongDigiQueue(t *testing.T) {
 		t.Errorf("the reader took a turn: backlog %v", eng.Backlog())
 	}
 }
+
+// The three paths added for the crawl of the whole API are served to a full key with their spec's own parameter names, and only with the parameters
+// that keep them narrow: /view-divs-tab without a day and a venue would be the whole dividend table.
+func TestDigiUpstreamServesTheEndpointsAddedForTheCrawl(t *testing.T) {
+	d := newDigiUpstream("https://digi.example/", 30*time.Second, 5*time.Second)
+	for _, c := range []struct{ path, query, want string }{
+		{"/races-vic-wings", "TabState=vic&date=20261026&LocationCode=gra&RacingType=r&server=a", "https://digi.example/races-vic-wings?LocationCode=gra&RacingType=r&TabState=vic&date=20261026&server=a"},
+		{"/view-divs-tab", "Date=2026-10-26&LocationCode=KEG&RaceNumber=2&Server=a&evil=1", "https://digi.example/view-divs-tab?Date=2026-10-26&LocationCode=KEG&RaceNumber=2&Server=a"},
+		{"/vizone/getarchivemetadata", "date=2026-10-26&trackcode=KEG&type=replay&number=3", "https://digi.example/vizone/getarchivemetadata?date=2026-10-26&number=3&trackcode=KEG&type=replay"},
+	} {
+		if u, _, ok := d.Resolve(c.path, c.query, ScopeFull, time.Now()); !ok || u != c.want {
+			t.Errorf("%s?%s: %q %v, want %q", c.path, c.query, u, ok, c.want)
+		}
+		if _, _, ok := d.Resolve(c.path, c.query, ScopeRead, time.Now()); ok {
+			t.Errorf("%s should not be served to a reader", c.path)
+		}
+	}
+	for _, c := range []struct{ path, query string }{
+		{"/view-divs-tab", "Server=a"}, // "all records"
+		{"/view-divs-tab", "Date=2026-10-26"},
+		{"/view-divs-tab", "LocationCode=KEG"},
+		{"/view-divs-tab", "Date=26/10/2026&LocationCode=KEG"},
+		{"/races-vic-wings", "TabState=vic&date=20261026&LocationCode=gra&RacingType=r"}, // no server
+		{"/races-vic-wings", "TabState=vic&date=2026102&LocationCode=gra&RacingType=r&server=a"},
+		{"/vizone/getarchivemetadata", "date=2026-10-26&trackcode=KEG"}, // no type
+		{"/vizone/getarchivemetadata", "date=2026-10-26&trackcode=KEG&type=a/b"},
+		{"/vizone/updatereplay", "date=2026-10-26"}, // the write endpoints are never served
+		{"/vizone/updatevod", "date=2026-10-26"},
+		{"/getframestores", ""},
+	} {
+		if _, _, ok := d.Resolve(c.path, c.query, ScopeFull, time.Now()); ok {
+			t.Errorf("%s?%s should be refused", c.path, c.query)
+		}
+	}
+}
