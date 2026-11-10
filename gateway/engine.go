@@ -459,6 +459,12 @@ type Authorizer interface {
 	Unauthorized() bool
 }
 
+// TokenExpiry is an Authorizer whose API says a token has expired with an answer other than a 401 (betmakers.go: a 403 "Token is expired").
+// TokenExpired says whether this answer is that one; if so it is treated like a 401 (Unauthorized is told, and asking once more may follow).
+type TokenExpiry interface {
+	TokenExpired(code int, body []byte) bool
+}
+
 func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -490,7 +496,11 @@ func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool
 		if s, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && s > 0 {
 			se.retryAfter = time.Duration(s) * time.Second
 		}
-		if resp.StatusCode == http.StatusUnauthorized && auth != nil && auth.Unauthorized() {
+		expired := resp.StatusCode == http.StatusUnauthorized
+		if te, ok := g.up.(TokenExpiry); ok && te.TokenExpired(resp.StatusCode, body) {
+			expired = true
+		}
+		if expired && auth != nil && auth.Unauthorized() {
 			return nil, true, se // the token had expired or been revoked: ask once more with a new one
 		}
 		return nil, resp.StatusCode >= 500, se
