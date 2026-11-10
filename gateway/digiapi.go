@@ -42,14 +42,22 @@ func newDigiUpstream(raw string, ttl, interval time.Duration) *digiUpstream {
 }
 
 var (
-	digiPath = regexp.MustCompile(`^/(meetings|races|racedetails|racerunners|racetips|raceresults|exoticresults|racepools|rundown|getliverundown|races-schedule-by-channel|tab-odd-runners-market-order)$`)
+	digiPath = regexp.MustCompile(`^/(meetings|races|racedetails|racerunners|racetips|raceresults|exoticresults|racepools|rundown|getliverundown|races-schedule-by-channel|tab-odd-runners-market-order|races-vic-wings|view-divs-tab|vizone/getarchivemetadata)$`)
+	// digiRequired are the parameters a path must have before it is passed on. For the three added for the crawl of the whole API (2026-11-10) it is what
+	// the spec requires, and for /view-divs-tab, whose parameters are all optional and whose bare form is "all records", a day and a venue, so it can't be
+	// used to sweep the dividend table.
+	digiRequired = map[string][]string{
+		"/races-vic-wings":           {"TabState", "date", "LocationCode", "RacingType", "server"},
+		"/view-divs-tab":             {"Date", "LocationCode"},
+		"/vizone/getarchivemetadata": {"date", "trackcode", "type"},
+	}
 	// digiParams are the query parameters it passes on, each checked: the day, the state (tabState: whose card; trackState: where the track is), which of
 	// Sky's servers to ask (server: a, c...), the venue (Sky's code), the race, and the racing type (R, T, G) that the runner, detail and pool answers want.
 	digiParams = []struct {
 		name string
 		re   *regexp.Regexp
 	}{
-		{"date", regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)},
+		{"date", regexp.MustCompile(`^(\d{4}-\d\d-\d\d|\d{8})$`)}, // YYYYMMDD for /races-vic-wings, as its spec says
 		{"locationCode", regexp.MustCompile(`^[A-Za-z0-9]{1,12}$`)},
 		{"raceNumber", regexp.MustCompile(`^\d{1,2}$`)},
 		{"racingType", regexp.MustCompile(`^[A-Z]$`)},
@@ -67,6 +75,16 @@ var (
 		{"includeBothChannels", regexp.MustCompile(`^(true|false)$`)},
 		{"trackcode", regexp.MustCompile(`^[A-Za-z0-9]{1,12}$`)},
 		{"raceType", regexp.MustCompile(`^[a-z]{1,12}$`)},
+		// /races-vic-wings and /view-divs-tab spell their parameters with capitals (TabState, LocationCode, RacingType as r, g or h; Date, RaceNumber,
+		// Server), and the archive metadata takes a type and a race number.
+		{"Date", regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)},
+		{"TabState", regexp.MustCompile(`^[A-Za-z]{2,3}$`)},
+		{"LocationCode", regexp.MustCompile(`^[A-Za-z0-9]{1,12}$`)},
+		{"RacingType", regexp.MustCompile(`^[A-Za-z]{1,12}$`)},
+		{"RaceNumber", regexp.MustCompile(`^\d{1,2}$`)},
+		{"Server", regexp.MustCompile(`^[a-z]$`)},
+		{"type", regexp.MustCompile(`^[A-Za-z0-9_-]{1,20}$`)},
+		{"number", regexp.MustCompile(`^\d{1,2}$`)},
 	}
 )
 
@@ -87,6 +105,11 @@ func (d *digiUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) 
 	in, err := url.ParseQuery(rawQuery)
 	if err != nil {
 		return "", false, false
+	}
+	for _, k := range digiRequired[p] {
+		if in.Get(k) == "" {
+			return "", false, false
+		}
 	}
 	var keep []string
 	for _, k := range digiParams {
