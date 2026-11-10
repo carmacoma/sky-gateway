@@ -10,27 +10,29 @@ import (
 
 // Config is read from the environment (names kept from when the gateway was part of the graphics server).
 type Config struct {
-	Addr       string        // GATEWAY_ADDR: where it listens
-	DataDir    string        // GATEWAY_DATA_DIR: the cache, one folder per upstream
-	Clients    []Client      // GATEWAY_CLIENTS, or the one client made from GATEWAY_KEY
-	PublicBase string        // GATEWAY_PUBLIC_BASE: what links in served responses point at
-	CacheOnly  bool          // CACHE_ONLY: never call an upstream (a full caller's forced refresh excepted)
-	CacheDays  int           // API_CACHE_DAYS: how long a cached response is kept without being rewritten
-	CacheMaxMB int           // API_CACHE_MAX_MB: the most the cache may hold (the oldest go first)
-	TabRoot    string        // TAB_API_ROOT: the TAB racing dates endpoint
-	TabJur     string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
-	TabRPS     int           // GATEWAY_RPS: most TAB requests per second, across everything
-	ListingTTL time.Duration // GATEWAY_LISTING_SECONDS: how long the day's meetings listing is reused
-	FeedURL    string        // TIPS_FEED_URL: the third-party tips feed (see tipsfeed.go); empty leaves it out
-	FeedTTL    time.Duration // TIPS_FEED_SECONDS: how long a copy of it is reused
-	DigiURL    string        // DIGIAPI_URL: Sky's Data-DigiAPI (see digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; empty leaves it out
-	DigiTTL    time.Duration // DIGIAPI_SECONDS: how long a copy of an answer is reused for a race that is near (a race far away is kept longer, a closed one shorter; see TTL in digiapi.go)
-	DigiResult time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
-	SilksURL   string        // SILKS_HOST_URL: Sky's silks host (see silks.go), e.g. https://silks.skyracing.com.au; empty leaves it out
-	DigiGap    time.Duration // DIGIAPI_INTERVAL_MS: the least time between two calls to it (5000 until the API allowed more; 200 is five a second)
-	RasURL     string        // RAS_URL: Racing and Sports' GraphQL endpoint (see ras.go), e.g. https://demogql.dev.racingandsports.com/query; empty leaves it out
-	RasTTL     time.Duration // RAS_SECONDS: how long a copy of an answer is reused for a race that is near (see TTL in ras.go)
-	RasRPS     int           // RAS_RPS: most requests a second to it
+	Addr         string        // GATEWAY_ADDR: where it listens
+	DataDir      string        // GATEWAY_DATA_DIR: the cache, one folder per upstream
+	Clients      []Client      // GATEWAY_CLIENTS, or the one client made from GATEWAY_KEY
+	PublicBase   string        // GATEWAY_PUBLIC_BASE: what links in served responses point at
+	CacheOnly    bool          // CACHE_ONLY: never call an upstream (a full caller's forced refresh excepted)
+	CacheDays    int           // API_CACHE_DAYS: how long a cached response is kept without being rewritten
+	CacheMaxMB   int           // API_CACHE_MAX_MB: the most the cache may hold (the oldest go first)
+	TabRoot      string        // TAB_API_ROOT: the TAB racing dates endpoint
+	TabJur       string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
+	TabRPS       int           // GATEWAY_RPS: most TAB requests per second, across everything
+	ListingTTL   time.Duration // GATEWAY_LISTING_SECONDS: how long the day's meetings listing is reused
+	FeedURL      string        // TIPS_FEED_URL: the third-party tips feed (see tipsfeed.go); empty leaves it out
+	FeedTTL      time.Duration // TIPS_FEED_SECONDS: how long a copy of it is reused
+	DigiURL      string        // DIGIAPI_URL: Sky's Data-DigiAPI (see digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; empty leaves it out
+	DigiTTL      time.Duration // DIGIAPI_SECONDS: how long a copy of an answer is reused for a race that is near (a race far away is kept longer, a closed one shorter; see TTL in digiapi.go)
+	DigiResult   time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
+	SkyTracksURL string        // SKY_TRACKS_URL: Sky's track list (see skytracks.go), e.g. https://dashboard.skyracing.cloud/tracks/getskytracklist; reachable only from Sky's network; empty leaves it out
+	SkyTracksTTL time.Duration // SKY_TRACKS_HOURS: how long a copy is reused (168, a week: the list changes rarely)
+	SilksURL     string        // SILKS_HOST_URL: Sky's silks host (see silks.go), e.g. https://silks.skyracing.com.au; empty leaves it out
+	DigiGap      time.Duration // DIGIAPI_INTERVAL_MS: the least time between two calls to it (5000 until the API allowed more; 200 is five a second)
+	RasURL       string        // RAS_URL: Racing and Sports' GraphQL endpoint (see ras.go), e.g. https://demogql.dev.racingandsports.com/query; empty leaves it out
+	RasTTL       time.Duration // RAS_SECONDS: how long a copy of an answer is reused for a race that is near (see TTL in ras.go)
+	RasRPS       int           // RAS_RPS: most requests a second to it
 	// How the gateway gets RAS's bearer token: RAS_TOKEN, a fixed one (the public DEMO token), or the account's RAS_CLIENT_ID and RAS_CLIENT_SECRET,
 	// exchanged at RAS_TOKEN_URL for a token that is renewed before it expires. Never logged.
 	RasToken, RasTokenURL, RasClientID, RasSecret string
@@ -38,27 +40,29 @@ type Config struct {
 
 func loadConfig() (Config, error) {
 	c := Config{
-		Addr:       env("GATEWAY_ADDR", ":8081"),
-		DataDir:    env("GATEWAY_DATA_DIR", "data"),
-		PublicBase: strings.TrimRight(env("GATEWAY_PUBLIC_BASE", ""), "/"),
-		CacheOnly:  env("CACHE_ONLY", "false") == "true",
-		CacheDays:  envInt("API_CACHE_DAYS", 7),
-		CacheMaxMB: envInt("API_CACHE_MAX_MB", 512),
-		TabRoot:    env("TAB_API_ROOT", "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/"),
-		TabJur:     env("TAB_JURISDICTION", "NSW"),
-		TabRPS:     envInt("GATEWAY_RPS", 4),
-		ListingTTL: time.Duration(envInt("GATEWAY_LISTING_SECONDS", 20)) * time.Second,
-		FeedURL:    env("TIPS_FEED_URL", ""),
-		FeedTTL:    time.Duration(envInt("TIPS_FEED_SECONDS", 30)) * time.Second,
-		DigiURL:    env("DIGIAPI_URL", ""),
-		SilksURL:   env("SILKS_HOST_URL", ""),
-		DigiTTL:    time.Duration(envInt("DIGIAPI_SECONDS", 30)) * time.Second,
-		DigiResult: time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
-		DigiGap:    time.Duration(envInt("DIGIAPI_INTERVAL_MS", 5000)) * time.Millisecond,
-		RasURL:     env("RAS_URL", ""),
-		RasTTL:     time.Duration(envInt("RAS_SECONDS", 30)) * time.Second,
-		RasRPS:     envInt("RAS_RPS", 2),
-		RasToken:   env("RAS_TOKEN", ""),
+		Addr:         env("GATEWAY_ADDR", ":8081"),
+		DataDir:      env("GATEWAY_DATA_DIR", "data"),
+		PublicBase:   strings.TrimRight(env("GATEWAY_PUBLIC_BASE", ""), "/"),
+		CacheOnly:    env("CACHE_ONLY", "false") == "true",
+		CacheDays:    envInt("API_CACHE_DAYS", 7),
+		CacheMaxMB:   envInt("API_CACHE_MAX_MB", 512),
+		TabRoot:      env("TAB_API_ROOT", "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/"),
+		TabJur:       env("TAB_JURISDICTION", "NSW"),
+		TabRPS:       envInt("GATEWAY_RPS", 4),
+		ListingTTL:   time.Duration(envInt("GATEWAY_LISTING_SECONDS", 20)) * time.Second,
+		FeedURL:      env("TIPS_FEED_URL", ""),
+		FeedTTL:      time.Duration(envInt("TIPS_FEED_SECONDS", 30)) * time.Second,
+		DigiURL:      env("DIGIAPI_URL", ""),
+		SilksURL:     env("SILKS_HOST_URL", ""),
+		SkyTracksURL: env("SKY_TRACKS_URL", ""),
+		SkyTracksTTL: time.Duration(envInt("SKY_TRACKS_HOURS", 168)) * time.Hour,
+		DigiTTL:      time.Duration(envInt("DIGIAPI_SECONDS", 30)) * time.Second,
+		DigiResult:   time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
+		DigiGap:      time.Duration(envInt("DIGIAPI_INTERVAL_MS", 5000)) * time.Millisecond,
+		RasURL:       env("RAS_URL", ""),
+		RasTTL:       time.Duration(envInt("RAS_SECONDS", 30)) * time.Second,
+		RasRPS:       envInt("RAS_RPS", 2),
+		RasToken:     env("RAS_TOKEN", ""),
 		// The dev realm's sign-in server: the one the account in use was issued on (docs/RAS.md).
 		RasTokenURL: env("RAS_TOKEN_URL", "https://sso.dev.racingandsports.com/realms/ras/protocol/openid-connect/token"),
 		RasClientID: env("RAS_CLIENT_ID", ""),
@@ -77,6 +81,9 @@ func loadConfig() (Config, error) {
 	}
 	if c.DigiURL != "" && newDigiUpstream(c.DigiURL, c.DigiTTL, c.DigiGap) == nil {
 		return c, fmt.Errorf("DIGIAPI_URL %q is not an http(s) address", c.DigiURL)
+	}
+	if c.SkyTracksURL != "" && newSkyTracksUpstream(c.SkyTracksURL, c.SkyTracksTTL) == nil {
+		return c, fmt.Errorf("SKY_TRACKS_URL %q is not an http(s) address with a path", c.SkyTracksURL)
 	}
 	if c.SilksURL != "" && newSilksUpstream(c.SilksURL, time.Hour, 1) == nil {
 		return c, fmt.Errorf("SILKS_HOST_URL %q is not an http(s) address", c.SilksURL)

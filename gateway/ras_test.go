@@ -44,6 +44,21 @@ func TestRasResolvesOnlyNamedQuestions(t *testing.T) {
 	if p, _ := url.Parse(u); !ok || p.Query().Get("variables") != `{"after":"eyJ2IjoyfQ==","date":"2026-11-09"}` {
 		t.Errorf("meetings with a cursor: %q %v", u, ok)
 	}
+	u, _, ok = r.Resolve("/speedmaps", "date=2026-11-03&codes=THOROUGHBRED,HARNESS&places=AUS-NSW,AUS-Vic", ScopeFull, time.Now())
+	if p, _ := url.Parse(u); !ok || p.Query().Get("operationName") != "RasSpeedMaps" ||
+		p.Query().Get("variables") != `{"codes":["THOROUGHBRED","HARNESS"],"date":"2026-11-03","places":[{"countryCode":"AUS","region":"NSW"},{"countryCode":"AUS","region":"Vic"}]}` {
+		t.Errorf("a day's speed maps: %q %v", u, ok)
+	}
+	if u, _, ok = r.Resolve("/speedmaps", "date=2026-11-03", ScopeFull, time.Now()); !ok || !strings.Contains(u, "variables=%7B%22date%22%3A%222026-11-03%22%7D") {
+		t.Errorf("speed maps with no codes or places (all the account may read): %q %v", u, ok)
+	}
+	u, _, ok = r.Resolve("/meetingspeedmaps", "id=cmFzOjE6TWVldGluZzo0NzYyMzA", ScopeFull, time.Now())
+	if p, _ := url.Parse(u); !ok || p.Query().Get("operationName") != "RasMeetingSpeedMaps" || p.Query().Get("variables") != `{"id":"cmFzOjE6TWVldGluZzo0NzYyMzA"}` {
+		t.Errorf("one meeting's speed maps: %q %v", u, ok)
+	}
+	if _, _, ok := r.Resolve("/meetingspeedmaps", "", ScopeFull, time.Now()); ok {
+		t.Error("a meeting's speed maps need its id")
+	}
 	if _, _, ok := r.Resolve("/meetings", "date=2026-11-09", ScopeRead, time.Now()); ok {
 		t.Error("a reader should not be served")
 	}
@@ -51,6 +66,8 @@ func TestRasResolvesOnlyNamedQuestions(t *testing.T) {
 		{"/", ""}, {"/query", "query={__schema{types{name}}}"}, {"/races", "date=2026-11-09"}, {"/race/x", "id=" + id},
 		{"/meetings", ""}, {"/meetings", "date=today"}, {"/meetings", "date=2026-11-09&after=a}b"},
 		{"/race", ""}, {"/race", "id=abc"}, {"/race", `id=a"b+c+d`}, {"/running", "id=" + strings.Repeat("A", 200)},
+		{"/speedmaps", "codes=THOROUGHBRED"}, {"/speedmaps", "date=2026-11-03&codes=thoroughbred"}, {"/speedmaps", "date=2026-11-03&codes=THOROUGHBRED,"},
+		{"/speedmaps", "date=2026-11-03&places=NSW"}, {"/speedmaps", "date=2026-11-03&places=AUS-NSW}"}, {"/speedmaps", `date=2026-11-03&places=AUS-N"W`},
 	} {
 		if _, _, ok := r.Resolve(c.path, c.query, ScopeFull, time.Now()); ok {
 			t.Errorf("%s?%s should be refused", c.path, c.query)

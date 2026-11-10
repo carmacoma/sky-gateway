@@ -31,6 +31,9 @@ services:
       DIGIAPI_SECONDS: ${DIGIAPI_SECONDS:-30}
       DIGIAPI_INTERVAL_MS: ${DIGIAPI_INTERVAL_MS:-5000}
       DIGIAPI_RESULT_MS: ${DIGIAPI_RESULT_MS:-0}
+      # Sky's track list (gateway/skytracks.go): reachable only from Sky's network, like the DigiAPI. Empty: not served, and the venue registry does not fill Sky's codes and ids from it.
+      SKY_TRACKS_URL: ${SKY_TRACKS_URL:-}
+      SKY_TRACKS_HOURS: ${SKY_TRACKS_HOURS:-168}
       # Sky's silks host (a plain image host): the gateway fetches each runner's picture once and serves it, with no key, at /silks/JC<SilkColor>.png. Empty: not served.
       SILKS_HOST_URL: ${SILKS_HOST_URL:-}
       # Racing and Sports' GraphQL API (docs/RAS.md), served at /ras/... to a full key. A token: RAS_TOKEN (DEMO), or the account's client ID and secret. Empty RAS_URL: not served.
