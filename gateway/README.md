@@ -17,7 +17,7 @@ It is a Go service with no dependencies beyond the standard library, with its ow
 
 ```sh
 # Docker (not started by default; port 8082 while the graphics server still has its own gateway endpoint on 8081)
-GATEWAY_CLIENTS=portal:<16+ character key>,graphics:<another>:full docker compose --profile gateway up --build -d gateway
+GATEWAY_CLIENTS=portal:<16+ character key>,graphics:<another>:full docker compose -f gateway/docker-compose.yml up --build -d    # from the repository's folder; it is its own deployment
 
 # Without Docker
 cd gateway && GATEWAY_CLIENTS=... go run .

@@ -1,0 +1,10 @@
+# Runs the gateway with no development keys (the ones docker-compose.yml falls back to are in this repository, and the gateway answers on the network): it refuses to
+# start unless both keys are set in .env, each from `openssl rand -hex 16`.
+#
+#   docker compose -f gateway/docker-compose.yml -f gateway/docker-compose.secure.yml --env-file .env up --build -d
+#
+# GATEWAY_KEY is the Tips Portal's (a read key; put the same value in the portal's .env) and GATEWAY_GRAPHICS_KEY the graphics server's (full).
+services:
+  gateway:
+    environment:
+      GATEWAY_CLIENTS: 'portal:${GATEWAY_KEY:?set GATEWAY_KEY in .env (openssl rand -hex 16): the development key is not used here},graphics:${GATEWAY_GRAPHICS_KEY:?set GATEWAY_GRAPHICS_KEY in .env (openssl rand -hex 16)}:full'
