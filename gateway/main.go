@@ -30,7 +30,8 @@ func main() {
 	}
 
 	// An upstream is added here with its own folder in the cache, its engine and a sweep of its files (see upstream.go): TAB, the
-	// third-party tips feed when TIPS_FEED_URL is set, the Data-DigiAPI when DIGIAPI_URL is, and Racing and Sports when RAS_URL is.
+	// third-party tips feed when TIPS_FEED_URL is set, the Data-DigiAPI when DIGIAPI_URL is, Racing and Sports when RAS_URL is, and BetMakers when
+	// BETMAKERS_URL is.
 	add := func(up Upstream) {
 		store := &fileStore{dir: filepath.Join(cfg.DataDir, up.Name())}
 		eng := NewEngine(up, store)
@@ -75,6 +76,13 @@ func main() {
 		if r := newRasUpstream(cfg.RasURL, cfg.RasTTL, cfg.RasRPS, cfg.rasAuth()); r != nil {
 			add(r)
 			feed += fmt.Sprintf(", %s=%s (%d a second at most, %s)", r.Name(), r.endpoint.Host, cfg.RasRPS, r.auth.mode())
+		}
+	}
+
+	if cfg.BmURL != "" {
+		if b := newBmUpstream(cfg.BmURL, cfg.BmTTL, cfg.BmRPS, cfg.bmAuth()); b != nil {
+			add(b)
+			feed += fmt.Sprintf(", %s=%s (%d a second at most, %s)", b.Name(), b.endpoint.Host, cfg.BmRPS, b.auth.mode())
 		}
 	}
 

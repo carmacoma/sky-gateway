@@ -36,6 +36,12 @@ type Config struct {
 	// How the gateway gets RAS's bearer token: RAS_TOKEN, a fixed one (the public DEMO token), or the account's RAS_CLIENT_ID and RAS_CLIENT_SECRET,
 	// exchanged at RAS_TOKEN_URL for a token that is renewed before it expires. Never logged.
 	RasToken, RasTokenURL, RasClientID, RasSecret string
+	BmURL                                         string        // BETMAKERS_URL: BetMakers' RaceOdds GraphQL endpoint (see betmakers.go), e.g. https://graphql.deltafusor.gcpintau.tbm.sh/query; empty leaves it out
+	BmTTL                                         time.Duration // BETMAKERS_SECONDS: how long a copy of an answer is reused for a race that is near (see TTL in betmakers.go)
+	BmRPS                                         int           // BETMAKERS_RPS: most requests a second to it (BetMakers throttles at 10)
+	// How the gateway gets BetMakers' bearer token: BETMAKERS_TOKEN, a fixed one (DEMO-ALL on the integration environment), or the account's
+	// BETMAKERS_CLIENT_ID and BETMAKERS_CLIENT_SECRET, exchanged at BETMAKERS_TOKEN_URL for a token that is renewed before it expires. Never logged.
+	BmToken, BmTokenURL, BmClientID, BmSecret string
 }
 
 func loadConfig() (Config, error) {
@@ -67,6 +73,22 @@ func loadConfig() (Config, error) {
 		RasTokenURL: env("RAS_TOKEN_URL", "https://sso.dev.racingandsports.com/realms/ras/protocol/openid-connect/token"),
 		RasClientID: env("RAS_CLIENT_ID", ""),
 		RasSecret:   env("RAS_CLIENT_SECRET", ""),
+		BmURL:       env("BETMAKERS_URL", ""),
+		BmTTL:       time.Duration(envInt("BETMAKERS_SECONDS", 15)) * time.Second,
+		BmRPS:       envInt("BETMAKERS_RPS", 4),
+		BmToken:     env("BETMAKERS_TOKEN", ""),
+		// The integration environment's issuer (docs/betmakers); production has its own, given at go-live.
+		BmTokenURL: env("BETMAKERS_TOKEN_URL", "https://issuer.coreapi.gcpintau.tbm.sh/oauth2/token"),
+		BmClientID: env("BETMAKERS_CLIENT_ID", ""),
+		BmSecret:   env("BETMAKERS_CLIENT_SECRET", ""),
+	}
+	if c.BmURL != "" {
+		if c.bmAuth() == nil {
+			return c, fmt.Errorf("BETMAKERS_URL is set but there is no way to get a token: set BETMAKERS_TOKEN, or BETMAKERS_CLIENT_ID and BETMAKERS_CLIENT_SECRET (with BETMAKERS_TOKEN_URL an http(s) address)")
+		}
+		if newBmUpstream(c.BmURL, c.BmTTL, c.BmRPS, c.bmAuth()) == nil {
+			return c, fmt.Errorf("BETMAKERS_URL %q is not an http(s) address with a path", c.BmURL)
+		}
 	}
 	if c.RasURL != "" {
 		if c.rasAuth() == nil {
@@ -96,6 +118,11 @@ func loadConfig() (Config, error) {
 // rasAuth is how the RAS token is got, from the settings: nil if there is no way.
 func (c Config) rasAuth() *rasAuth {
 	return newRasAuth(c.RasToken, c.RasTokenURL, c.RasClientID, c.RasSecret)
+}
+
+// bmAuth is how the BetMakers token is got, from the settings: nil if there is no way.
+func (c Config) bmAuth() *bmAuth {
+	return newBmAuth(c.BmToken, c.BmTokenURL, c.BmClientID, c.BmSecret)
 }
 
 // parseClients reads "name:key" or "name:key:full" items, separated by commas. The older single GATEWAY_KEY is one reader called "default".

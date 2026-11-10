@@ -207,21 +207,28 @@ func (r *rasUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) (
 	if !ok || scope != ScopeFull {
 		return "", false, false
 	}
+	u, ok := q.url(r.endpoint, rawQuery)
+	return u, false, ok
+}
+
+// url is the question asked as a GET to a GraphQL endpoint, with the caller's parameters (rawQuery) checked and turned into its variables; ok is
+// false for a parameter that is missing or does not match. Parameters it does not name are dropped. Also used by betmakers.go.
+func (q rasQuery) url(endpoint *url.URL, rawQuery string) (string, bool) {
 	in, err := url.ParseQuery(rawQuery)
 	if err != nil {
-		return "", false, false
+		return "", false
 	}
 	vars := map[string]any{}
 	for _, v := range q.vars {
 		val := in.Get(v.param)
 		if val == "" {
 			if v.required {
-				return "", false, false
+				return "", false
 			}
 			continue
 		}
 		if !v.re.MatchString(val) {
-			return "", false, false
+			return "", false
 		}
 		if v.value != nil {
 			vars[v.name] = v.value(val)
@@ -231,11 +238,11 @@ func (r *rasUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) (
 	}
 	vj, err := json.Marshal(vars) // keys in order, so one question is one URL
 	if err != nil {
-		return "", false, false
+		return "", false
 	}
-	u := *r.endpoint
+	u := *endpoint
 	u.RawQuery = url.Values{"operationName": {q.op}, "query": {compactDoc(q.doc)}, "variables": {string(vj)}}.Encode()
-	return u.String(), false, true
+	return u.String(), true
 }
 
 // How long an answer is worth. r.ttl (RAS_SECONDS) is the base; the others are variables so tests can shrink them.
