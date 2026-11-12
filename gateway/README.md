@@ -1,5 +1,7 @@
 # Gateway
 
+Where it is going (a design, not built): [`docs/EGRESS-GATEWAY.md`](../docs/EGRESS-GATEWAY.md): shared auth and protocol pieces for each upstream, priorities and budgets, APIs that push (a WebSocket feed, an MQTT broker), and where overlapping data from several APIs is merged.
+
 The one place the system calls outside APIs from, as its own service. The graphics server and the Tips Portal ask the gateway for an API's data instead of calling the API themselves, and the gateway
 
 - **answers from its cache** while a copy is fresh enough, with a time to live that depends on what the data is (a race hours from the jump changes slowly; one about to close changes constantly);
