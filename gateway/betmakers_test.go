@@ -272,7 +272,7 @@ func TestBmTokenIsFetchedOnceWithBasicAuthAndSentInAHeader(t *testing.T) {
 
 func TestBmTokenIsRenewedBeforeItExpires(t *testing.T) {
 	f := newFakeBM(t)
-	f.set(func(f *fakeBM) { f.life = 61 }) // within a second of bmRenewBefore: the next request renews it
+	f.set(func(f *fakeBM) { f.life = 61 }) // within a second of tokenRenewBefore: the next request renews it
 	srv, _ := bmHub(t, f, nil)
 	request(t, srv, bmRacePath(0), "full-key-0123456789", nil)
 	time.Sleep(1100 * time.Millisecond)
