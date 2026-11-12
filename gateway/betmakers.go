@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -24,26 +23,17 @@ import (
 // Every request needs a bearer token (bmAuth): a fixed one (BETMAKERS_TOKEN, e.g. the integration environment's public DEMO-ALL) or one fetched with
 // the account's client ID and secret from BetMakers' issuer (OAuth2 client credentials, scope graphql/api), renewed before its hour is up.
 type bmUpstream struct {
-	endpoint *url.URL // e.g. https://graphql.deltafusor.gcpintau.tbm.sh/query
-	ttl      time.Duration
-	rps      int
-	auth     *bmAuth
+	gqlUpstream // name, rate, bearer auth and the serving of bmQueries (graphql.go)
 }
 
 // newBmUpstream returns nil for an endpoint that is not an http(s) URL with a path, or without a way to get a token.
 func newBmUpstream(raw string, ttl time.Duration, rps int, auth *bmAuth) *bmUpstream {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") == "" || auth == nil {
+	g := newGQLUpstream("betmakers", "BetMakers RaceOdds API", raw, ttl, rps, auth, bmQueries)
+	if g == nil {
 		return nil
 	}
-	u.RawQuery, u.Fragment = "", ""
-	return &bmUpstream{endpoint: u, ttl: ttl, rps: max(rps, 1), auth: auth}
+	return &bmUpstream{*g}
 }
-
-func (b *bmUpstream) Name() string                              { return "betmakers" }
-func (b *bmUpstream) Label() string                             { return "BetMakers RaceOdds API" }
-func (b *bmUpstream) RPS() int                                  { return b.rps }
-func (b *bmUpstream) RewriteLinks(body []byte, _ string) []byte { return body }
 
 var (
 	// BetMakers' IDs are opaque base64 text (cmFjZToxNTk0NTkw, checked with rasID); a source is a provider code (V, SP, OP).
@@ -203,19 +193,15 @@ var bmQueries = map[string]rasQuery{
 }
 
 // Resolve serves a named question to a full caller, with its variables checked; a reader is not served, nor anything not named.
+// For /races it first fills in the next-to-go window (bmRacesWindowQuery).
 func (b *bmUpstream) Resolve(path, rawQuery string, scope Scope, now time.Time) (string, bool, bool) {
-	path = "/" + strings.Trim(path, "/")
-	q, ok := bmQueries[path]
-	if !ok || scope != ScopeFull {
-		return "", false, false
-	}
-	if path == "/races" {
+	if "/"+strings.Trim(path, "/") == "/races" && scope == ScopeFull {
+		var ok bool
 		if rawQuery, ok = bmRacesWindowQuery(rawQuery, now); !ok {
 			return "", false, false
 		}
 	}
-	u, ok := q.url(b.endpoint, rawQuery)
-	return u, false, ok
+	return b.resolve(path, rawQuery, scope)
 }
 
 // bmRacesWindowQuery fills in /races' from (this minute) and to (bmRacesWindow after from) when they are not given, and refuses a window that
@@ -301,14 +287,6 @@ func (b *bmUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 	}
 	return b.ttl
 }
-
-// Authorize puts the bearer token on a request (Authorizer, engine.go).
-func (b *bmUpstream) Authorize(ctx context.Context, req *http.Request) error {
-	return b.auth.authorize(ctx, req)
-}
-
-// Unauthorized drops a fetched token, and says whether asking again with a new one is worth it (Authorizer).
-func (b *bmUpstream) Unauthorized() bool { return b.auth.drop() }
 
 // TokenExpired: the API answers an expired token with 403 "Token is expired" (TokenExpiry, engine.go). Its other 403, "Invalid token", is the API
 // refusing the token outright (wrong scope or issuer), which a new token of the same kind will not change: that one opens the breaker.

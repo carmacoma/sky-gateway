@@ -1,9 +1,7 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -22,44 +20,26 @@ import (
 // Every request needs a bearer token (rasAuth): either a fixed one (RAS_TOKEN, e.g. the public DEMO token) or one fetched with the account's client
 // ID and secret from RAS's sign-in server, renewed before it expires. The token goes in a header, never in the URL, so it is not in any log or error.
 type rasUpstream struct {
-	endpoint *url.URL // the GraphQL endpoint, e.g. https://demogql.dev.racingandsports.com/query
-	ttl      time.Duration
-	rps      int
-	auth     *rasAuth
+	gqlUpstream // name, rate, bearer auth and the serving of rasQueries (graphql.go)
 }
 
 // newRasUpstream returns nil for an endpoint that is not an http(s) URL with a path, or without a way to get a token.
 func newRasUpstream(raw string, ttl time.Duration, rps int, auth *rasAuth) *rasUpstream {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") == "" || auth == nil {
+	g := newGQLUpstream("ras", "Racing and Sports API", raw, ttl, rps, auth, rasQueries)
+	if g == nil {
 		return nil
 	}
-	u.RawQuery, u.Fragment = "", ""
-	return &rasUpstream{endpoint: u, ttl: ttl, rps: max(rps, 1), auth: auth}
+	return &rasUpstream{*g}
 }
 
-func (r *rasUpstream) Name() string                              { return "ras" }
-func (r *rasUpstream) Label() string                             { return "Racing and Sports API" }
-func (r *rasUpstream) RPS() int                                  { return r.rps }
-func (r *rasUpstream) RewriteLinks(body []byte, _ string) []byte { return body }
-
-// rasQuery is one named question: its GraphQL document and the variables a caller may set, each checked.
-type rasQuery struct {
-	op   string
-	doc  string
-	vars []rasVar
-}
-
-type rasVar struct {
-	param, name string // the caller's query parameter, and the GraphQL variable it becomes
-	re          *regexp.Regexp
-	required    bool
-	// value turns the checked parameter into the variable's JSON value (a list, say); nil: the parameter as a string.
-	value func(string) any
-}
+// rasQuery and rasVar are the shared named-question types (graphql.go), under the names this file and its tests have used.
+type (
+	rasQuery = gqlQuery
+	rasVar   = gqlVar
+)
 
 // rasList is a comma-separated parameter as a list.
-func rasList(s string) any { return strings.Split(s, ",") }
+func rasList(s string) any { return gqlList(s) }
 
 // rasJurisdictions is AUS-NSW,AUS-VIC as RAS's TrackJurisdictionInput list.
 func rasJurisdictions(s string) any {
@@ -72,10 +52,9 @@ func rasJurisdictions(s string) any {
 }
 
 var (
-	rasDate = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
-	// RAS graph IDs are opaque base64 text (cmFzOjE6UmFjZTo0MTA1MzAw); cursors are longer base64.
-	rasID     = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{4,128}$`)
-	rasCursor = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{1,512}$`)
+	rasDate   = gqlDate
+	rasID     = gqlID // RAS graph IDs are opaque base64 text (cmFzOjE6UmFjZTo0MTA1MzAw)
+	rasCursor = gqlCursor
 	// A list of racing codes (THOROUGHBRED,HARNESS) and of places, each a track's ISO alpha-3 country and its state or region (AUS-NSW,AUS-VIC).
 	rasCodes  = regexp.MustCompile(`^(THOROUGHBRED|HARNESS|GREYHOUND|ARABIAN)(,(THOROUGHBRED|HARNESS|GREYHOUND|ARABIAN)){0,3}$`)
 	rasPlaces = regexp.MustCompile(`^[A-Z]{3}-[A-Za-z]{2,4}(,[A-Z]{3}-[A-Za-z]{2,4}){0,9}$`)
@@ -194,53 +173,6 @@ var rasQueries = map[string]rasQuery{
 	},
 }
 
-// compactDoc folds a query document onto one line, so the URL is short and the same document is always the same URL.
-func compactDoc(doc string) string { return strings.Join(strings.Fields(doc), " ") }
-
-// Resolve serves a named question to a full caller, with its variables checked; a reader is not served, nor anything not named.
-func (r *rasUpstream) Resolve(path, rawQuery string, scope Scope, _ time.Time) (string, bool, bool) {
-	q, ok := rasQueries["/"+strings.Trim(path, "/")]
-	if !ok || scope != ScopeFull {
-		return "", false, false
-	}
-	u, ok := q.url(r.endpoint, rawQuery)
-	return u, false, ok
-}
-
-// url is the question asked as a GET to a GraphQL endpoint, with the caller's parameters (rawQuery) checked and turned into its variables; ok is
-// false for a parameter that is missing or does not match. Parameters it does not name are dropped. Also used by betmakers.go.
-func (q rasQuery) url(endpoint *url.URL, rawQuery string) (string, bool) {
-	in, err := url.ParseQuery(rawQuery)
-	if err != nil {
-		return "", false
-	}
-	vars := map[string]any{}
-	for _, v := range q.vars {
-		val := in.Get(v.param)
-		if val == "" {
-			if v.required {
-				return "", false
-			}
-			continue
-		}
-		if !v.re.MatchString(val) {
-			return "", false
-		}
-		if v.value != nil {
-			vars[v.name] = v.value(val)
-		} else {
-			vars[v.name] = val
-		}
-	}
-	vj, err := json.Marshal(vars) // keys in order, so one question is one URL
-	if err != nil {
-		return "", false
-	}
-	u := *endpoint
-	u.RawQuery = url.Values{"operationName": {q.op}, "query": {compactDoc(q.doc)}, "variables": {string(vj)}}.Encode()
-	return u.String(), true
-}
-
 // How long an answer is worth. r.ttl (RAS_SECONDS) is the base; the others are variables so tests can shrink them.
 var (
 	rasFarTTL   = 10 * time.Minute // the race is more than rasFarAfter away: its comments and speed map barely change
@@ -313,14 +245,6 @@ func (r *rasUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 type rasNodes struct {
 	Nodes []json.RawMessage `json:"nodes"`
 }
-
-// Authorize puts the bearer token on a request (Authorizer, engine.go).
-func (r *rasUpstream) Authorize(ctx context.Context, req *http.Request) error {
-	return r.auth.authorize(ctx, req)
-}
-
-// Unauthorized drops a fetched token after a 401, and says whether asking again with a new one is worth it (Authorizer).
-func (r *rasUpstream) Unauthorized() bool { return r.auth.drop() }
 
 // rasAuth is RAS's bearer token (auth.go): a fixed one (RAS_TOKEN, e.g. the public DEMO token), or one fetched with the account's client ID and secret,
 // which RAS's sign-in server takes in the form body.
