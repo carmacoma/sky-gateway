@@ -52,7 +52,7 @@ The gateway answers from its copy and refreshes in the background (the tips feed
 
 ### On macOS
 
-`scripts/dev-stack.sh` and `sim-e2e.mjs` work on macOS (bash 3.2 is enough; `setsid` is replaced by perl, which macOS has). You need Go 1.27 (`go version`), Node 26 (`node -v`), `brew install nats-server`, and `npm install` in the repository root. `sim-e2e.mjs` starts no web apps (`NO_APPS=1`). With the portal: `PORTAL_DIR=../tips-portal node scripts/sim-e2e.mjs` (run `npm install` there too; the portal needs Node 26).
+`scripts/dev-stack.sh` and `sim-e2e.mjs` work on macOS (bash 3.2 is enough; `setsid` is replaced by perl, which macOS has). You need Go 1.27.4 (`go version`), Node 26 (`node -v`), `brew install nats-server`, and `npm install` in the repository root. `sim-e2e.mjs` starts no web apps (`NO_APPS=1`). With the portal: `PORTAL_DIR=../tips-portal node scripts/sim-e2e.mjs` (run `npm install` there too; the portal needs Node 26).
 
 ### In Docker
 
