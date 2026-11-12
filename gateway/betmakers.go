@@ -181,6 +181,29 @@ var bmQueries = map[string]rasQuery{
 			{param: "sources", name: "sources", re: bmSources, required: true, value: rasList},
 		},
 	},
+	// A whole meeting's trigger data in one question, for the trigger survey (server/betmakers_survey.go): every race's status, jump, pre-jump steps, scratchings,
+	// results and price sets, asked once after the meeting has finished, to log which venues have which triggers. Checked against the integration endpoint
+	// on 2026-11-12 (Capalaba, 12 races, 11.7 KB, no errors).
+	"/meeting-triggers": {
+		op: "BmMeetingTriggers",
+		doc: `query BmMeetingTriggers($id: ID!, $sources: [String!]!) {
+			meeting(id: $id) {
+				id type date
+				track { name state country }
+				races {
+					id number name status startTime jumpTime
+					preJumpStatus preJumpStatusHistory { status timestamp } predictJumpTime
+					competitors { tabNo scratchingType }
+					results(sources: $sources, includeInterim: true) { source status created updated }
+					priceSets(sources: $sources) { source type updated suspendedPrice }
+				}
+			}
+		}`,
+		vars: []rasVar{
+			{param: "id", name: "id", re: rasID, required: true},
+			{param: "sources", name: "sources", re: bmSources, required: true, value: rasList},
+		},
+	},
 }
 
 // Resolve serves a named question to a full caller, with its variables checked; a reader is not served, nor anything not named.
