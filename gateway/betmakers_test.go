@@ -41,6 +41,7 @@ func TestBmResolvesOnlyNamedQuestions(t *testing.T) {
 		{"/meeting", "id=bWVldGluZzo2NDQ5MjA4NTQ3Mzk2ODM4NjQ=", "BmMeeting", `{"id":"bWVldGluZzo2NDQ5MjA4NTQ3Mzk2ODM4NjQ="}`},
 		{"/race", "id=cmFjZToxNTk0NTkw&sources=V,N,OP", "BmRace", `{"id":"cmFjZToxNTk0NTkw","sources":["V","N","OP"]}`},
 		{"/triggers", "id=cmFjZToxNTk0NTkw&sources=V,N,Q", "BmTriggers", `{"id":"cmFjZToxNTk0NTkw","sources":["V","N","Q"]}`},
+		{"/meeting-triggers", "id=bWVldGluZzo2NDQ5MjA4NTQ3Mzk2ODM4NjQ=&sources=V,N,Q", "BmMeetingTriggers", `{"id":"bWVldGluZzo2NDQ5MjA4NTQ3Mzk2ODM4NjQ=","sources":["V","N","Q"]}`},
 		// next-to-go with nothing given: from this minute, for a day
 		{"/races", "", "BmRaces", `{"from":"2026-11-10T03:40:00Z","to":"2026-11-11T03:40:00Z"}`},
 		{"races/", "from=2026-11-10T00:00Z&to=2026-11-10T06:00:00Z&limit=50&include=MeetingType:HARNESS,Country:AUS&exclude=MeetingType:GREYHOUND", "BmRaces",
@@ -70,7 +71,7 @@ func TestBmResolvesOnlyNamedQuestions(t *testing.T) {
 	for _, c := range []struct{ path, query string }{
 		{"/", ""}, {"/query", "query={__schema{types{name}}}"}, {"/race/x", "id=cmFjZToxNTk0NTkw&sources=V"},
 		{"/meetings", ""}, {"/meetings", "date=today"}, {"/meeting", ""}, {"/meeting", `id=a"b+c`},
-		{"/race", "id=cmFjZToxNTk0NTkw"}, {"/race", "sources=V"}, {"/triggers", "id=cmFjZToxNTk0NTkw"}, {"/triggers", "sources=V"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V%22"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V,"},
+		{"/race", "id=cmFjZToxNTk0NTkw"}, {"/race", "sources=V"}, {"/triggers", "id=cmFjZToxNTk0NTkw"}, {"/triggers", "sources=V"}, {"/meeting-triggers", "id=bWVldGluZzo2NDQ5MjA4NTQ3Mzk2ODM4NjQ="}, {"/meeting-triggers", "sources=V"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V%22"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V,"},
 		{"/races", "from=2026-11-10T03:40:15Z"}, {"/races", "from=2026-11-10"}, {"/races", "to=2026-11-10T03:00Z"},
 		{"/races", "from=2026-11-10T05:00Z&to=2026-11-10T04:00Z"}, {"/races", "from=2026-11-10T00:00Z&to=2026-11-16T00:00Z"},
 		{"/races", "limit=0"}, {"/races", "limit=101"}, {"/races", "limit=-1"},
