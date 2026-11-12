@@ -580,7 +580,7 @@ func TestGatewayBreakerIgnoresDeadlinesInTheQueue(t *testing.T) {
 	g := testGateway(t, f)
 	// Take the next slots far into the future, as a long queue does.
 	g.mu.Lock()
-	g.nextSlot = time.Now().Add(time.Hour)
+	g.limiter("").next = time.Now().Add(time.Hour)
 	g.mu.Unlock()
 	for i := 0; i < gwBreakAfter+2; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -596,7 +596,7 @@ func TestGatewayBreakerIgnoresDeadlinesInTheQueue(t *testing.T) {
 	if f.hits.Load() != 0 {
 		t.Errorf("the upstream was asked %d times", f.hits.Load())
 	}
-	if g.Backlog() < 59*time.Minute {
-		t.Errorf("backlog %v", g.Backlog())
+	if g.Backlog("", PriorityWarm) < 59*time.Minute {
+		t.Errorf("backlog %v", g.Backlog("", PriorityWarm))
 	}
 }

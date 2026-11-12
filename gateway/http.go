@@ -30,7 +30,9 @@ import (
 //	x-gateway-force: 1   refresh even if the copy is fresh (full callers only; still limited, shared and under the breaker)
 //
 // A response also says x-data-fetched: 1 when this request made an upstream call, and x-data-error with the reason when what it returns is an
-// older copy served because the upstream could not be asked.
+// older copy served because the upstream could not be asked; and always x-data-upstream (which upstream) and x-data-at (when the data was received
+// from it, RFC 3339). A request may say x-gateway-priority: on-air, warm or background (priority.go); a full key that says none is warm, and a
+// reader is always background.
 
 // Client is one caller of the gateway.
 type Client struct {
@@ -151,7 +153,7 @@ func (h *Hub) serveStatus(w http.ResponseWriter, _ *http.Request, _ Client) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-// readBacklogMax is the longest queue for the DigiAPI's turns a reader may join (see serve).
+// readBacklogMax is the longest wait for an upstream's turn a reader may join (see serve).
 const readBacklogMax = 10 * time.Second
 
 func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
@@ -176,6 +178,8 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 	fresh := r.Header.Get("x-gateway-fresh") == "ttl"
 	maxAge := requestedMaxAge(r)
 	eng := s.eng
+	prio := requestPriority(r, who.Scope)
+	r = r.WithContext(withPriority(r.Context(), prio)) // where its call, if it makes one, waits in the upstream's queue
 
 	var res Result
 	var failure error
@@ -187,7 +191,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 		defer cancel()
 		res, failure = eng.Get(ctx, u, maxAge, force)
 	case have:
-		res = Result{Body: ent.body, Age: now.Sub(ent.at)}
+		res = Result{Body: ent.body, At: ent.at, Age: now.Sub(ent.at)}
 		switch {
 		case cacheOnly:
 		case maxAge > 0 && res.Age > maxAge:
@@ -199,15 +203,18 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 				res = got
 			}
 		default:
-			eng.Revalidate(u, ent)
+			eng.Revalidate(u, ent, prio)
 		}
 	case cacheOnly:
 		jsonError(w, http.StatusNotFound, "not collected")
 		return
 	default:
 		// A reader (the Tips Portal) does not queue for a call the graphics system's own calls are waiting for: the upstream's turns are theirs first (a race's result is
-		// worth more than a tipster's id). With a queue longer than readBacklogMax it is sent away at once, and asks again later.
-		if who.Scope == ScopeRead && name == "digiapi" && eng.Backlog() > readBacklogMax {
+		// worth more than a tipster's id). It is always background, so it waits behind every call of the graphics system's; with a wait longer than readBacklogMax it is
+		// sent away at once, and asks again later. (The graphics server's own background calls, such as the venue registry's, wait at the back instead: they are made to
+		// wait out a slow upstream's gaps.)
+		if who.Scope == ScopeRead && eng.Backlog(u, prio) > readBacklogMax {
+			eng.stats.busy.Add(1)
 			w.Header().Set("Retry-After", "30")
 			jsonError(w, http.StatusServiceUnavailable, s.up.Label()+" is busy with the graphics system's own calls; ask again in a little while")
 			return
@@ -232,6 +239,11 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 	}
 	if o, err := url.Parse(u); err == nil {
 		w.Header().Set("x-data-origin", o.Host) // which API answered, so a stand-in can be told from the real one
+	}
+	w.Header().Set("x-data-upstream", name) // which of the gateway's upstreams it is, beside the host
+	if !res.At.IsZero() {
+		// When the data was received from the API: unlike an age, a time stays true however long the answer is kept and passed on.
+		w.Header().Set("x-data-at", res.At.UTC().Format(time.RFC3339Nano))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

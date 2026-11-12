@@ -63,6 +63,20 @@ A read is answered from the cache however old (`x-data-age-ms` says how old; `x-
 
 A response also carries `x-data-fetched: 1` when this request made an upstream call, and `x-data-error` with the reason when what it returns is an older copy served because the upstream could not be asked. If the upstream cannot be asked and nothing is held, the answer is a 502; a path the upstream has no data for is a 404, and the upstream's own rejection of that URL (400, 401, 410, 422) comes back with the same code. `x-data-origin` names the API host that answered, so a stand-in can be told from the real thing.
 
+Where an answer came from (2026-11-12): every answer also says `x-data-upstream`, the name of the gateway's upstream (`tab`, `digiapi`, `ras`, `betmakers`...), and `x-data-at`, the time the data was received from the API (RFC 3339, UTC, in nanoseconds). Unlike `x-data-age-ms`, the time stays true however long the answer is kept and passed on, so the layer above can say "price from BetMakers, received at 14:03:21".
+
+### Priorities
+
+When an upstream's turns are short, its requests queue for them, and each request carries a priority (docs/EGRESS-GATEWAY.md):
+
+| `x-gateway-priority` | For | In the queue |
+| --- | --- | --- |
+| `on-air` | what a graphic on air is showing | goes first |
+| `warm` | the next races, kept loaded so selecting one is instant; also a `full` key that names no priority | after on-air |
+| `background` | the venue registry, crawls, surveys, futures; every `read` key, whatever it asks | last |
+
+Each upstream's limiter (and each class it paces apart) lets out the waiting request of the highest priority first, and of those the one that has waited longest; the rate is unchanged, only the order. A request that several callers share waits at the priority of the most important of them, so a caller on air that asks for what a background request is waiting for moves it up. A `read` key is also sent away at once with a 503 and `Retry-After: 30` when its wait for a turn would be longer than 10 seconds, on every upstream (this was the DigiAPI's rule alone before). A `full` key's background request is never sent away: it waits at the back, as the venue registry waits out the DigiAPI's gaps. `/gateway/status` shows, for each upstream, the requests waiting now by priority (`queued`) and the readers sent away (`refusedBusy`).
+
 ## Settings (environment)
 
 | Variable | Default | |

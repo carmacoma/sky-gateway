@@ -37,15 +37,15 @@ type Engine struct {
 	inflight map[string]*gwCall
 	missing  map[string]time.Time // upstream 404s, so a bad URL isn't asked again for a while
 	rejected map[string]rejection // upstream 400, 401, 410 and 422 answers, remembered the same way
-	nextSlot time.Time            // limiter: when the next request may go out
-	slots    map[string]time.Time // when the next request of a class the upstream paces separately (see Pacer) may go out
+	lims     map[string]*limiter  // the limiters, by class: "" for the ordinary requests, and one for each class the upstream paces apart (see Pacer)
+	seq      uint64               // arrival order for the limiters' queues
 	br       breaker
 
 	retryWait   time.Duration // pause before the first retry; doubles for the second
 	backoffBase time.Duration
 
 	stats struct {
-		upstream, fresh, stale, shared, refused, errors atomic.Int64
+		upstream, fresh, stale, shared, refused, errors, busy atomic.Int64
 	}
 }
 
@@ -71,6 +71,7 @@ type gwCall struct {
 	done chan struct{}
 	ent  *gwEntry
 	err  error
+	prio atomic.Int32 // the highest priority of the callers sharing it (Priority): where its request waits in the limiter
 }
 
 // breaker state, guarded by Engine.mu.
@@ -84,6 +85,7 @@ type breaker struct {
 // Result is what a caller gets back.
 type Result struct {
 	Body    []byte
+	At      time.Time // when the data was received from the upstream (x-data-at)
 	Age     time.Duration
 	Stale   bool  // older than its time to live because the upstream could not be asked (or was not allowed to be)
 	Fetched bool  // this call made a request to the upstream
@@ -111,6 +113,7 @@ func NewEngine(up Upstream, cache BlobStore) *Engine {
 		inflight: map[string]*gwCall{},
 		missing:  map[string]time.Time{},
 		rejected: map[string]rejection{},
+		lims:     map[string]*limiter{},
 
 		retryWait:   time.Second,
 		backoffBase: gwBackoffBase,
@@ -226,7 +229,7 @@ func (g *Engine) Get(ctx context.Context, u string, maxAge time.Duration, force 
 		}
 		if age < ttl {
 			g.stats.fresh.Add(1)
-			return Result{Body: ent.body, Age: age}, nil
+			return Result{Body: ent.body, At: ent.at, Age: age}, nil
 		}
 	}
 	return g.refresh(ctx, u, ent)
@@ -234,13 +237,14 @@ func (g *Engine) Get(ctx context.Context, u string, maxAge time.Duration, force 
 
 // Revalidate starts a refresh in the background if the copy of u is past its
 // time to live, and returns immediately. Used by the read endpoint, so that a
-// stream of reads costs at most one request per time to live.
-func (g *Engine) Revalidate(u string, ent *gwEntry) {
+// stream of reads costs at most one request per time to live. The refresh waits
+// its turn at the priority of the read that started it.
+func (g *Engine) Revalidate(u string, ent *gwEntry, p Priority) {
 	if ent != nil && time.Since(ent.at) < g.up.TTL(u, ent.body, time.Now()) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		ctx, cancel := context.WithTimeout(withPriority(context.Background(), p), 40*time.Second)
 		defer cancel()
 		_, _ = g.refresh(ctx, u, ent)
 	}()
@@ -253,7 +257,7 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 	fallback := func(err error) (Result, error) {
 		if old != nil {
 			g.stats.stale.Add(1)
-			return Result{Body: old.body, Age: time.Since(old.at), Stale: true, Err: err}, nil
+			return Result{Body: old.body, At: old.at, Age: time.Since(old.at), Stale: true, Err: err}, nil
 		}
 		g.stats.errors.Add(1)
 		return Result{}, err
@@ -272,9 +276,12 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 		// Someone else refreshed it between the caller's check and now.
 		g.mu.Unlock()
 		g.stats.shared.Add(1)
-		return Result{Body: cur.body, Age: time.Since(cur.at)}, nil
+		return Result{Body: cur.body, At: cur.at, Age: time.Since(cur.at)}, nil
 	}
 	if call, ok := g.inflight[key]; ok {
+		if raise(&call.prio, priorityOf(ctx)) {
+			g.queueChanged() // the call it joins may be waiting for its turn: it now waits at this caller's priority
+		}
 		g.mu.Unlock()
 		g.stats.shared.Add(1)
 		select {
@@ -285,7 +292,7 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 		if call.err != nil {
 			return fallback(call.err)
 		}
-		return Result{Body: call.ent.body, Age: time.Since(call.ent.at), Fetched: true}, nil
+		return Result{Body: call.ent.body, At: call.ent.at, Age: time.Since(call.ent.at), Fetched: true}, nil
 	}
 	if wait := time.Until(g.br.until); wait > 0 {
 		reason := g.br.reason
@@ -294,10 +301,11 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 		return fallback(fmt.Errorf("%s calls paused for %s after: %s", g.up.Label(), wait.Round(time.Second), reason))
 	}
 	call := &gwCall{done: make(chan struct{})}
+	call.prio.Store(int32(priorityOf(ctx)))
 	g.inflight[key] = call
 	g.mu.Unlock()
 
-	ent, err := g.fetchUpstream(ctx, u)
+	ent, err := g.fetchUpstream(ctx, u, &call.prio)
 
 	g.mu.Lock()
 	delete(g.inflight, key)
@@ -335,7 +343,7 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 	if perr := g.cache.Put(ctx, u, ent.body); perr != nil {
 		slog.Warn("cache", "key", key, "err", perr)
 	}
-	return Result{Body: ent.body, Fetched: true}, nil
+	return Result{Body: ent.body, At: ent.at, Fetched: true}, nil
 }
 
 // noteFailure counts a failed request and opens the breaker when it should.
@@ -363,8 +371,8 @@ func (g *Engine) noteFailure(err error) {
 }
 
 // fetchUpstream makes the request, retrying network errors and 5xx twice. Each
-// attempt waits its turn in the limiter.
-func (g *Engine) fetchUpstream(ctx context.Context, u string) (*gwEntry, error) {
+// attempt waits its turn in the limiter, at the call's priority (which a caller joining it may raise).
+func (g *Engine) fetchUpstream(ctx context.Context, u string, prio *atomic.Int32) (*gwEntry, error) {
 	var err error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
@@ -374,7 +382,7 @@ func (g *Engine) fetchUpstream(ctx context.Context, u string) (*gwEntry, error) 
 			case <-time.After(time.Duration(attempt) * g.retryWait):
 			}
 		}
-		if werr := g.wait(ctx, u); werr != nil {
+		if werr := g.wait(ctx, u, prio); werr != nil {
 			return nil, &queueError{werr}
 		}
 		var body []byte
@@ -404,51 +412,89 @@ type queueError struct{ err error }
 func (e *queueError) Error() string { return e.err.Error() }
 func (e *queueError) Unwrap() error { return e.err }
 
-// Backlog is how long a request that asks now would wait in the limiter before it goes out.
-func (g *Engine) Backlog() time.Duration {
+// Backlog is how long a request for u of priority p that asks now would wait in the limiter before it goes out: until the next turn, and a turn
+// for each request already waiting that goes before it.
+func (g *Engine) Backlog(u string, p Priority) time.Duration {
+	class, gap := g.pace(u)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return max(time.Until(g.nextSlot), 0)
+	l := g.limiter(class)
+	return max(time.Until(l.next), 0) + time.Duration(l.ahead(p))*gap
 }
 
-// wait blocks until the limiter lets another request go out.
-func (g *Engine) wait(ctx context.Context, u string) error {
-	gap := time.Second / time.Duration(max(g.up.RPS(), 1))
+// pace is the limiter class of u ("" for the ordinary one) and the gap after each of its requests.
+func (g *Engine) pace(u string) (class string, gap time.Duration) {
+	gap = time.Second / time.Duration(max(g.up.RPS(), 1))
 	if iv, ok := g.up.(interface{ Interval() time.Duration }); ok && iv.Interval() > 0 {
 		gap = iv.Interval() // an upstream that allows fewer than one request a second says so as a gap
 	}
-	class := ""
 	if pc, ok := g.up.(Pacer); ok {
 		if c, pg := pc.Pace(u); c != "" && pg > 0 {
-			class, gap = c, pg
+			return c, pg
 		}
 	}
+	return "", gap
+}
+
+// limiter is the limiter of a class, made when first needed. Caller holds g.mu.
+func (g *Engine) limiter(class string) *limiter {
+	l := g.lims[class]
+	if l == nil {
+		l = newLimiter()
+		g.lims[class] = l
+	}
+	return l
+}
+
+// queueChanged tells every limiter's waiters to look again (a call's priority was raised). Caller holds g.mu.
+func (g *Engine) queueChanged() {
+	for _, l := range g.lims {
+		l.signal()
+	}
+}
+
+// wait blocks until the limiter lets this request go out: when it is first in the queue (the highest priority, then the longest waiting) and
+// the gap since the last request has passed. A request that gives up leaves the queue.
+func (g *Engine) wait(ctx context.Context, u string, prio *atomic.Int32) error {
+	class, gap := g.pace(u)
 	g.mu.Lock()
-	now := time.Now()
-	slot := g.nextSlot
-	if class != "" {
-		slot = g.slots[class]
-	}
-	if slot.Before(now) {
-		slot = now
-	}
-	if class == "" {
-		g.nextSlot = slot.Add(gap)
-	} else {
-		if g.slots == nil {
-			g.slots = map[string]time.Time{}
+	l := g.limiter(class)
+	w := &waiter{prio: prio, seq: g.seq}
+	g.seq++
+	l.waiting = append(l.waiting, w)
+	for {
+		now := time.Now()
+		var turn <-chan time.Time
+		var timer *time.Timer
+		if l.first() == w {
+			if !now.Before(l.next) {
+				l.next = now.Add(gap)
+				l.remove(w)
+				g.mu.Unlock()
+				return nil
+			}
+			timer = time.NewTimer(l.next.Sub(now))
+			turn = timer.C
 		}
-		g.slots[class] = slot.Add(gap)
-	}
-	g.mu.Unlock()
-	if d := slot.Sub(now); d > 0 {
+		changed := l.changed
+		g.mu.Unlock()
 		select {
 		case <-ctx.Done():
+			if timer != nil {
+				timer.Stop()
+			}
+			g.mu.Lock()
+			l.remove(w)
+			g.mu.Unlock()
 			return ctx.Err()
-		case <-time.After(d):
+		case <-changed:
+		case <-turn:
 		}
+		if timer != nil {
+			timer.Stop()
+		}
+		g.mu.Lock()
 	}
-	return nil
 }
 
 // Authorizer is an upstream that needs a credential on each request (ras.go: a bearer token). Authorize adds it to the request; the credential goes in
@@ -526,16 +572,18 @@ func shortURL(u string) string {
 
 // EngineStatus is what /gateway/status reports.
 type EngineStatus struct {
-	Upstream int64  `json:"upstreamRequests"`
-	Fresh    int64  `json:"servedFresh"`
-	Stale    int64  `json:"servedStale"`
-	Shared   int64  `json:"sharedRequests"`
-	Refused  int64  `json:"refusedByBreaker"`
-	Errors   int64  `json:"errors"`
-	Cached   int    `json:"cachedEntries"`
-	Paused   bool   `json:"paused"`
-	PausedTo string `json:"pausedUntil,omitempty"`
-	Reason   string `json:"pauseReason,omitempty"`
+	Upstream int64          `json:"upstreamRequests"`
+	Fresh    int64          `json:"servedFresh"`
+	Stale    int64          `json:"servedStale"`
+	Shared   int64          `json:"sharedRequests"`
+	Refused  int64          `json:"refusedByBreaker"`
+	Errors   int64          `json:"errors"`
+	Cached   int            `json:"cachedEntries"`
+	Paused   bool           `json:"paused"`
+	PausedTo string         `json:"pausedUntil,omitempty"`
+	Reason   string         `json:"pauseReason,omitempty"`
+	Queued   map[string]int `json:"queued,omitempty"` // requests waiting for a turn now, by priority
+	Busy     int64          `json:"refusedBusy"`      // readers sent away because the queue was long (readBacklogMax)
 }
 
 func (g *Engine) Status() EngineStatus {
@@ -544,7 +592,15 @@ func (g *Engine) Status() EngineStatus {
 	s := EngineStatus{
 		Upstream: g.stats.upstream.Load(), Fresh: g.stats.fresh.Load(), Stale: g.stats.stale.Load(),
 		Shared: g.stats.shared.Load(), Refused: g.stats.refused.Load(), Errors: g.stats.errors.Load(),
-		Cached: len(g.mem),
+		Cached: len(g.mem), Busy: g.stats.busy.Load(),
+	}
+	for _, l := range g.lims {
+		for _, w := range l.waiting {
+			if s.Queued == nil {
+				s.Queued = map[string]int{}
+			}
+			s.Queued[Priority(w.prio.Load()).String()]++
+		}
 	}
 	if time.Now().Before(g.br.until) {
 		s.Paused, s.PausedTo, s.Reason = true, g.br.until.Format(time.RFC3339), g.br.reason
