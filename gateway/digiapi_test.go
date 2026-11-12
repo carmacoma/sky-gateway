@@ -248,8 +248,8 @@ func TestReaderDoesNotJoinALongDigiQueue(t *testing.T) {
 	if r.StatusCode != 503 || r.Header.Get("Retry-After") == "" || hits.Load() != 1 {
 		t.Fatalf("a long queue: the reader is sent away: %d, %d calls", r.StatusCode, hits.Load())
 	}
-	if eng.Backlog() > time.Minute+time.Second {
-		t.Errorf("the reader took a turn: backlog %v", eng.Backlog())
+	if eng.Backlog("", PriorityBackground) > time.Minute+time.Second {
+		t.Errorf("the reader took a turn: backlog %v", eng.Backlog("", PriorityBackground))
 	}
 }
 
