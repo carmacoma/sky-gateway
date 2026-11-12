@@ -248,7 +248,7 @@ func TestRasTokenIsFetchedOnceAndSentInAHeader(t *testing.T) {
 
 func TestRasTokenIsRenewedBeforeItExpires(t *testing.T) {
 	f := newFakeRAS(t)
-	f.set(func(f *fakeRAS) { f.life = 61 }) // within a second of rasRenewBefore: the next request renews it
+	f.set(func(f *fakeRAS) { f.life = 61 }) // within a second of tokenRenewBefore: the next request renews it
 	auth := newRasAuth("", f.sso.URL+"/token", "client-1", rasTestSecret)
 	srv, _ := rasHub(t, f, auth)
 	request(t, srv, "/ras/race?id=cmFzOjE6UmFjZTo0MTA1MzAw", "full-key-0123456789", nil)

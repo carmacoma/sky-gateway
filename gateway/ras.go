@@ -3,14 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -320,105 +316,17 @@ type rasNodes struct {
 
 // Authorize puts the bearer token on a request (Authorizer, engine.go).
 func (r *rasUpstream) Authorize(ctx context.Context, req *http.Request) error {
-	tok, err := r.auth.token(ctx)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+tok)
-	return nil
+	return r.auth.authorize(ctx, req)
 }
 
 // Unauthorized drops a fetched token after a 401, and says whether asking again with a new one is worth it (Authorizer).
 func (r *rasUpstream) Unauthorized() bool { return r.auth.drop() }
 
-// rasAuth gives the bearer token. With a fixed token (RAS_TOKEN) it is that, always. With client credentials it fetches one from the sign-in server
-// (grant_type=client_credentials) and keeps it until rasRenewBefore its expiry, so a request never goes out with a token about to lapse.
-type rasAuth struct {
-	fixed                      string
-	tokenURL, clientID, secret string
-	client                     *http.Client
-
-	mu      sync.Mutex
-	tok     string
-	expires time.Time
-	got     time.Time
-}
-
-var (
-	rasRenewBefore = time.Minute      // a token this close to its expiry is renewed before use
-	rasFreshToken  = 30 * time.Second // a 401 with a token fetched this recently is the account's answer, not an expired token
-)
+// rasAuth is RAS's bearer token (auth.go): a fixed one (RAS_TOKEN, e.g. the public DEMO token), or one fetched with the account's client ID and secret,
+// which RAS's sign-in server takes in the form body.
+type rasAuth = bearerAuth
 
 // newRasAuth returns nil unless it has a fixed token, or all three of the token URL (http(s)), client ID and secret.
 func newRasAuth(fixed, tokenURL, clientID, secret string) *rasAuth {
-	if fixed = strings.TrimSpace(fixed); fixed != "" {
-		return &rasAuth{fixed: fixed}
-	}
-	u, err := url.Parse(strings.TrimSpace(tokenURL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || clientID == "" || secret == "" {
-		return nil
-	}
-	return &rasAuth{tokenURL: u.String(), clientID: clientID, secret: secret, client: newAPIClient()}
-}
-
-// mode says how the token is got, for the start-up line (never the token or the secret).
-func (a *rasAuth) mode() string {
-	if a.fixed != "" {
-		return "fixed token"
-	}
-	return "client " + a.clientID
-}
-
-func (a *rasAuth) token(ctx context.Context) (string, error) {
-	if a.fixed != "" {
-		return a.fixed, nil
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock() // one fetch at a time; the others wait for it and use its token
-	if a.tok != "" && time.Until(a.expires) > rasRenewBefore {
-		return a.tok, nil
-	}
-	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {a.clientID}, "client_secret": {a.secret}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.tokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", userAgent) // the sign-in server is behind Cloudflare, which refuses some clients' default names (error 1010)
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("RAS sign-in: %w", err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return "", fmt.Errorf("RAS sign-in: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		// The sign-in server's error is an OAuth error code and description ("invalid_client"); it does not repeat the secret.
-		return "", fmt.Errorf("RAS sign-in: %s: %s", resp.Status, describeErrorBody(body))
-	}
-	var t struct {
-		Token   string `json:"access_token"`
-		Expires int    `json:"expires_in"`
-	}
-	if json.Unmarshal(body, &t) != nil || t.Token == "" || t.Expires <= 0 {
-		return "", errors.New("RAS sign-in: the answer has no access_token and expires_in")
-	}
-	a.tok, a.got, a.expires = t.Token, time.Now(), time.Now().Add(time.Duration(t.Expires)*time.Second)
-	return a.tok, nil
-}
-
-// drop forgets a fetched token, so the next request fetches a new one. It reports whether that is worth doing: not for a fixed token, nor for one
-// fetched moments ago (the API is refusing the account, and asking again will not change that).
-func (a *rasAuth) drop() bool {
-	if a.fixed != "" {
-		return false
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	had := a.tok != "" && time.Since(a.got) > rasFreshToken
-	a.tok = ""
-	return had
+	return newBearerAuth(fixed, oauthClient{label: "RAS", tokenURL: tokenURL, clientID: clientID, secret: secret, style: clientAuthInBody})
 }
