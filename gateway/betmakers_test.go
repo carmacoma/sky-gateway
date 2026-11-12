@@ -40,6 +40,7 @@ func TestBmResolvesOnlyNamedQuestions(t *testing.T) {
 		{"/meetings", "date=2026-11-10", "BmMeetings", `{"date":"2026-11-10T00:00:00Z"}`},
 		{"/meeting", "id=bWVldGluZzo2NDQ5MjA4NTQ3Mzk2ODM4NjQ=", "BmMeeting", `{"id":"bWVldGluZzo2NDQ5MjA4NTQ3Mzk2ODM4NjQ="}`},
 		{"/race", "id=cmFjZToxNTk0NTkw&sources=V,N,OP", "BmRace", `{"id":"cmFjZToxNTk0NTkw","sources":["V","N","OP"]}`},
+		{"/triggers", "id=cmFjZToxNTk0NTkw&sources=V,N,Q", "BmTriggers", `{"id":"cmFjZToxNTk0NTkw","sources":["V","N","Q"]}`},
 		// next-to-go with nothing given: from this minute, for a day
 		{"/races", "", "BmRaces", `{"from":"2026-11-10T03:40:00Z","to":"2026-11-11T03:40:00Z"}`},
 		{"races/", "from=2026-11-10T00:00Z&to=2026-11-10T06:00:00Z&limit=50&include=MeetingType:HARNESS,Country:AUS&exclude=MeetingType:GREYHOUND", "BmRaces",
@@ -69,7 +70,7 @@ func TestBmResolvesOnlyNamedQuestions(t *testing.T) {
 	for _, c := range []struct{ path, query string }{
 		{"/", ""}, {"/query", "query={__schema{types{name}}}"}, {"/race/x", "id=cmFjZToxNTk0NTkw&sources=V"},
 		{"/meetings", ""}, {"/meetings", "date=today"}, {"/meeting", ""}, {"/meeting", `id=a"b+c`},
-		{"/race", "id=cmFjZToxNTk0NTkw"}, {"/race", "sources=V"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V%22"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V,"},
+		{"/race", "id=cmFjZToxNTk0NTkw"}, {"/race", "sources=V"}, {"/triggers", "id=cmFjZToxNTk0NTkw"}, {"/triggers", "sources=V"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V%22"}, {"/race", "id=cmFjZToxNTk0NTkw&sources=V,"},
 		{"/races", "from=2026-11-10T03:40:15Z"}, {"/races", "from=2026-11-10"}, {"/races", "to=2026-11-10T03:00Z"},
 		{"/races", "from=2026-11-10T05:00Z&to=2026-11-10T04:00Z"}, {"/races", "from=2026-11-10T00:00Z&to=2026-11-16T00:00Z"},
 		{"/races", "limit=0"}, {"/races", "limit=101"}, {"/races", "limit=-1"},
@@ -127,6 +128,7 @@ func TestBmTTL(t *testing.T) {
 	raceURL, _, _ := b.Resolve("/race", "id=cmFjZToxNTk0NTkw&sources=V", ScopeFull, now)
 	sourcesURL, _, _ := b.Resolve("/sources", "", ScopeFull, now)
 	meetingsURL, _, _ := b.Resolve("/meetings", "date=2026-11-10", ScopeFull, now)
+	triggersURL, _, _ := b.Resolve("/triggers", "id=cmFjZToxNTk0NTkw&sources=V", ScopeFull, now)
 	race := func(status string, start time.Time) []byte {
 		return []byte(fmt.Sprintf(`{"data":{"race":{"status":%q,"startTime":%q,"competitors":[]}}}`, status, start.Format(time.RFC3339)))
 	}
@@ -148,6 +150,8 @@ func TestBmTTL(t *testing.T) {
 		{"no such race", raceURL, []byte(`{"data":{"race":null}}`), 15 * time.Second},
 		{"sources", sourcesURL, []byte(`{"data":{"sources":[]}}`), bmSourcesTTL},
 		{"a day's meetings", meetingsURL, []byte(`{"data":{"meetingsDated":[]}}`), 15 * time.Second},
+		{"triggers, final", triggersURL, race("FINAL", now.Add(-time.Hour)), bmDoneTTL},
+		{"triggers, near", triggersURL, race("OPEN", now.Add(5*time.Minute)), 15 * time.Second},
 	}
 	for _, c := range cases {
 		if got := b.TTL(c.u, c.body, now); got != c.want {

@@ -161,6 +161,26 @@ var bmQueries = map[string]rasQuery{
 			{param: "sources", name: "sources", re: bmSources, required: true, value: rasList},
 		},
 	},
+	// One race's trigger states, for the BetMakers trigger controller (apps/controller-betmakers, server/betmakers.go): status, jump, the pre-jump steps with
+	// their times, each runner's scratching, the results of each source (interim and final) and when each source's prices last moved. One question for every
+	// indicator, asked every 2 seconds near the race (docs/BETMAKERS.md). Checked against the integration endpoint on 2026-11-12.
+	"/triggers": {
+		op: "BmTriggers",
+		doc: `query BmTriggers($id: ID!, $sources: [String!]!) {
+			race(id: $id) {
+				id number name status startTime jumpTime updated
+				preJumpStatus preJumpStatusHistory { status timestamp } predictJumpTime
+				meeting { id type date track { name state country } }
+				competitors { tabNo name scratchingType emergencyIndicator }
+				results(sources: $sources, includeInterim: true) { source status created updated }
+				priceSets(sources: $sources) { source type updated suspendedPrice poolSize }
+			}
+		}`,
+		vars: []rasVar{
+			{param: "id", name: "id", re: rasID, required: true},
+			{param: "sources", name: "sources", re: bmSources, required: true, value: rasList},
+		},
+	},
 }
 
 // Resolve serves a named question to a full caller, with its variables checked; a reader is not served, nor anything not named.
@@ -253,7 +273,7 @@ func (b *bmUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 	switch {
 	case op == "BmSources":
 		return max(bmSourcesTTL, b.ttl)
-	case op != "BmRace" || race == nil:
+	case (op != "BmRace" && op != "BmTriggers") || race == nil:
 		return b.ttl
 	case bmDone[race.Status]:
 		return max(bmDoneTTL, b.ttl)
