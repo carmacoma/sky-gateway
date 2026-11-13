@@ -114,7 +114,7 @@ func TestBmSettings(t *testing.T) {
 	t.Setenv("BETMAKERS_CLIENT_ID", "client-1")
 	t.Setenv("BETMAKERS_CLIENT_SECRET", bmTestSecret)
 	c, err := loadConfig()
-	if err != nil || c.BmRPS != 4 || c.BmTTL != 15*time.Second || c.bmAuth().mode() != "client client-1" || c.BmTokenURL != "https://issuer.coreapi.gcpintau.tbm.sh/oauth2/token" {
+	if err != nil || c.Bm.RPS != 4 || c.Bm.TTL != 15*time.Second || c.bmAuth().mode() != "client client-1" || c.Bm.TokenURL != "https://issuer.coreapi.gcpintau.tbm.sh/oauth2/token" {
 		t.Errorf("client settings: %v %+v", err, c)
 	}
 	t.Setenv("BETMAKERS_URL", "https://bm.example")
