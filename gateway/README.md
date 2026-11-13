@@ -77,6 +77,18 @@ When an upstream's turns are short, its requests queue for them, and each reques
 
 Each upstream's limiter (and each class it paces apart) lets out the waiting request of the highest priority first, and of those the one that has waited longest; the rate is unchanged, only the order. A request that several callers share waits at the priority of the most important of them, so a caller on air that asks for what a background request is waiting for moves it up. A `read` key is also sent away at once with a 503 and `Retry-After: 30` when its wait for a turn would be longer than 10 seconds, on every upstream (this was the DigiAPI's rule alone before). A `full` key's background request is never sent away: it waits at the back, as the venue registry waits out the DigiAPI's gaps. `/gateway/status` shows, for each upstream, the requests waiting now by priority (`queued`) and the readers sent away (`refusedBusy`).
 
+### Recording
+
+Off unless `GATEWAY_RECORD` names a folder (`/data/record` in Docker, the gateway's volume). Then every request the gateway sends to an outside API, and what came back, is written down (`record.go`): one line a request with when it went (`at`, UTC), the `upstream`, the `url`, the `status` (0 when no answer came, with the `error`), `ms` until the answer was read, `contentType`, `bytes`, and the answer itself (`body` when it is JSON, `text` when it is other text, only its size when it is a picture). Answers served from the cache are not recorded: they are what was already recorded. Credentials travel in headers, which are not recorded, so a recording holds no secret (the sign-in servers' token requests are never recorded at all).
+
+- One file for each upstream and UTC day, `<upstream>-<YYYY-MM-DD>.jsonl.gz`, each line its own gzip block: it can be appended to, a crash loses nothing already written, and `zcat tab-2026-11-20.jsonl.gz | jq` reads it whole.
+- `node scripts/gateway-record.mjs --dir <folder>` sums it up: requests for each upstream and each kind of question (dates, venues and race numbers taken out, so the same question about another race counts together), answers by status, the median and slowest time, each hour, and the busiest minute. `--upstream`, `--from`, `--to`, `--json`; `--s3` reads the object store. `docker compose -f gateway/docker-compose.yml cp gateway:/data/record ./record` copies the folder out of the volume.
+- Limits: files older than `GATEWAY_RECORD_DAYS` go; past `GATEWAY_RECORD_MAX_MB` recording pauses (logged once) and goes on when a sweep has made room.
+- The object store: with `S3_ENDPOINT`, `S3_BUCKET` and both keys (the compose file takes them from `ASSETS_ACCESS_KEY` and `ASSETS_SECRET_KEY`, like the graphics server), a finished day is put in the bucket under `archive/gateway/` and removed from the folder once the store has it, and today's file is put there every `GATEWAY_RECORD_UPLOAD_MINUTES` when it has grown. A store that is down is tried again at the next pass, and nothing is removed until it has the file.
+- `/metrics` counts it: `gfx_gateway_recorded_total{upstream=...}` and `gfx_gateway_record_failures_total`.
+
+A day of everything is large (the simulator's stack wrote about 4 MB of TAB answers in its first minute, most of it the start-up's prefetch of every race), so record what is being studied: `GATEWAY_RECORD_UPSTREAMS=digiapi` for one upstream.
+
 ## Settings (environment)
 
 | Variable | Default | |
@@ -87,6 +99,11 @@ Each upstream's limiter (and each class it paces apart) lets out the waiting req
 | `GATEWAY_ADDR` | `:8081` | where it listens |
 | `GATEWAY_DATA_DIR` | `data` (`/data` in Docker) | the cache, one folder per upstream |
 | `GATEWAY_PUBLIC_BASE` | from the request | what links in answers point at, e.g. `https://gateway.example` |
+| `GATEWAY_RECORD` | none (off) | the folder the recording is written to (see Recording); `/data/record` in Docker |
+| `GATEWAY_RECORD_UPSTREAMS` | all | the upstreams recorded, comma separated (`tab`, `tipsfeed`, `digiapi`, `skytracks`, `silks`, `tabsilks`, `ras`, `betmakers`) |
+| `GATEWAY_RECORD_DAYS`, `GATEWAY_RECORD_MAX_MB` | `7`, `2048` | how long the folder keeps a file, and the most it holds before recording pauses |
+| `GATEWAY_RECORD_UPLOAD_MINUTES` | `15` | how often today's file is put in the object store, when it has grown |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | none, `graphics-assets`, none, none, `us-east-1` | the object store the recording is put in (the graphics server's names); any of the first four empty: the files stay in the folder |
 | `CACHE_ONLY` | `false` | never call an upstream: serve what the cache holds (a `full` caller's forced refresh excepted) |
 | `API_CACHE_DAYS`, `API_CACHE_MAX_MB` | `7`, `512` | how long a copy is kept without being rewritten, and the most the cache may hold (the oldest go first) |
 | **Every upstream** (2026-11-12) | | each reads the same names with its own prefix (`TAB`, `TIPS_FEED`, `DIGIAPI`, `SKY_TRACKS`, `SILKS_HOST`, `RAS`, `BETMAKERS`; `settings.go`): `<NAME>_URL` (its address; empty leaves it out), `<NAME>_SECONDS` (how long a copy is kept), `<NAME>_RPS` or `<NAME>_INTERVAL_MS` (most requests a second, or the least gap between two in milliseconds; the gap wins when both are set, and a rate that is set replaces a default gap), `<NAME>_BUDGET` (calls allowed an hour, for an API that counts them: with a fifth of the hour's budget left, background requests are refused, and with none left every request is, the last copy coming back stale or, with none, a 503 with `Retry-After`; `/gateway/status` shows `budgetPerHour`, `budgetLeft` and `refusedOverBudget`). RAS and BetMakers also read `_TOKEN`, `_CLIENT_ID`, `_CLIENT_SECRET` and `_TOKEN_URL`. The rows below give each upstream's defaults and what is its own. The names from before (`TAB_API_ROOT`, `GATEWAY_RPS`, `GATEWAY_LISTING_SECONDS`, `SKY_TRACKS_HOURS`) still work; the new name wins when both are set, and the gateway logs which old ones are in use |

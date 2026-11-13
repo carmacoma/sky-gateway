@@ -42,6 +42,7 @@ type Engine struct {
 	gap      time.Duration        // the least time between two ordinary requests, from the settings (SetLimits); 0: from the upstream's RPS or Interval
 	budget   int                  // calls allowed an hour (<NAME>_BUDGET); 0: none
 	spent    []time.Time          // when the calls of the last hour went out, while there is a budget
+	rec      *Recorder            // writes every request to the upstream and its answer (record.go); nil: not recording
 	br       breaker
 
 	retryWait   time.Duration // pause before the first retry; doubles for the second
@@ -581,11 +582,15 @@ type TokenExpiry interface {
 	TokenExpired(code int, body []byte) bool
 }
 
+// SetRecorder makes the engine record every request it sends to the upstream (record.go).
+func (g *Engine) SetRecorder(r *Recorder) { g.rec = r }
+
 func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, false, err
 	}
+	sent := time.Now()
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 	auth, _ := g.up.(Authorizer)
@@ -596,6 +601,7 @@ func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool
 	}
 	resp, err := g.client.Do(req)
 	if err != nil {
+		g.rec.Record(g.up.Name(), u, sent, 0, "", nil, err)
 		// A request that timed out would only time out again, so fall back to
 		// the cache now rather than spending two more timeouts.
 		var ne net.Error
@@ -603,6 +609,7 @@ func (g *Engine) getOnce(ctx context.Context, u string) (body []byte, retry bool
 	}
 	defer resp.Body.Close()
 	body, err = io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	g.rec.Record(g.up.Name(), u, sent, resp.StatusCode, resp.Header.Get("Content-Type"), body, err)
 	if err != nil {
 		return nil, true, err
 	}

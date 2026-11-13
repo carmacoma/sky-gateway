@@ -54,6 +54,7 @@ type Hub struct {
 	publicBase string // what links in served responses point at; default is taken from the request
 	cacheOnly  bool   // never call an upstream (except for a full caller's forced refresh): serve what the cache holds
 	silkMiss   silkMiss
+	rec        *Recorder // the recording, for /metrics (nil: not recording)
 }
 
 func NewHub(clients []Client, publicBase string, cacheOnly bool) *Hub {

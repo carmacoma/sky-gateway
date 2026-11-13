@@ -20,6 +20,16 @@ type Config struct {
 	TabJur     string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
 	DigiResult time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
 
+	// Recording (record.go): GATEWAY_RECORD, the folder (empty: off); GATEWAY_RECORD_UPSTREAMS, which upstreams (comma separated; empty: all); GATEWAY_RECORD_DAYS and
+	// GATEWAY_RECORD_MAX_MB, how long and how much the folder keeps; GATEWAY_RECORD_UPLOAD_MINUTES, how often today's file is put in the object store.
+	RecordDir             string
+	RecordUpstreams       []string
+	RecordDays, RecordMax int
+	RecordEvery           time.Duration
+	// The object store the recording is put in (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION: the graphics server's names); any of the first four
+	// empty: the files stay in the folder.
+	S3Endpoint, S3Bucket, S3AccessKey, S3SecretKey, S3Region string
+
 	Tab       upstreamSettings // TAB_*: the TAB racing dates endpoint (TAB_URL); TAB_SECONDS is how long the day's meetings listing is reused
 	Feed      upstreamSettings // TIPS_FEED_*: the third-party tips feed (tipsfeed.go)
 	Digi      upstreamSettings // DIGIAPI_*: Sky's Data-DigiAPI (digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; DIGIAPI_SECONDS is for a race that is near (see TTL in digiapi.go)
@@ -31,21 +41,30 @@ type Config struct {
 
 func loadConfig() (Config, error) {
 	c := Config{
-		Addr:       env("GATEWAY_ADDR", ":8081"),
-		DataDir:    env("GATEWAY_DATA_DIR", "data"),
-		PublicBase: strings.TrimRight(env("GATEWAY_PUBLIC_BASE", ""), "/"),
-		CacheOnly:  env("CACHE_ONLY", "false") == "true",
-		CacheDays:  envInt("API_CACHE_DAYS", 7),
-		CacheMaxMB: envInt("API_CACHE_MAX_MB", 512),
-		TabJur:     env("TAB_JURISDICTION", "NSW"),
-		DigiResult: time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
-		Tab:        readUpstream(specTab),
-		Feed:       readUpstream(specFeed),
-		Digi:       readUpstream(specDigi),
-		SkyTracks:  readUpstream(specSkyTracks),
-		Silks:      readUpstream(specSilks),
-		Ras:        readUpstream(specRas),
-		Bm:         readUpstream(specBm),
+		Addr:        env("GATEWAY_ADDR", ":8081"),
+		DataDir:     env("GATEWAY_DATA_DIR", "data"),
+		PublicBase:  strings.TrimRight(env("GATEWAY_PUBLIC_BASE", ""), "/"),
+		CacheOnly:   env("CACHE_ONLY", "false") == "true",
+		CacheDays:   envInt("API_CACHE_DAYS", 7),
+		CacheMaxMB:  envInt("API_CACHE_MAX_MB", 512),
+		TabJur:      env("TAB_JURISDICTION", "NSW"),
+		DigiResult:  time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
+		RecordDir:   env("GATEWAY_RECORD", ""),
+		RecordDays:  envInt("GATEWAY_RECORD_DAYS", 7),
+		RecordMax:   envInt("GATEWAY_RECORD_MAX_MB", 2048),
+		RecordEvery: time.Duration(envInt("GATEWAY_RECORD_UPLOAD_MINUTES", 15)) * time.Minute,
+		S3Endpoint:  env("S3_ENDPOINT", ""),
+		S3Bucket:    env("S3_BUCKET", "graphics-assets"),
+		S3AccessKey: env("S3_ACCESS_KEY", ""),
+		S3SecretKey: env("S3_SECRET_KEY", ""),
+		S3Region:    env("S3_REGION", "us-east-1"),
+		Tab:         readUpstream(specTab),
+		Feed:        readUpstream(specFeed),
+		Digi:        readUpstream(specDigi),
+		SkyTracks:   readUpstream(specSkyTracks),
+		Silks:       readUpstream(specSilks),
+		Ras:         readUpstream(specRas),
+		Bm:          readUpstream(specBm),
 	}
 	if c.Bm.URL != "" {
 		if c.bmAuth() == nil {
@@ -74,6 +93,9 @@ func loadConfig() (Config, error) {
 	}
 	if c.Silks.URL != "" && newSilksUpstream(c.Silks.URL, c.Silks.TTL, c.Silks.RPS) == nil {
 		return c, fmt.Errorf("SILKS_HOST_URL %q is not an http(s) address", c.Silks.URL)
+	}
+	if list := env("GATEWAY_RECORD_UPSTREAMS", ""); list != "" {
+		c.RecordUpstreams = strings.Split(list, ",")
 	}
 	clients, err := parseClients(env("GATEWAY_CLIENTS", ""), env("GATEWAY_KEY", ""))
 	c.Clients = clients
