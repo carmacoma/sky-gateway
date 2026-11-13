@@ -81,6 +81,19 @@ services:
       GATEWAY_RPS: ${GATEWAY_RPS:-}
       GATEWAY_LISTING_SECONDS: ${GATEWAY_LISTING_SECONDS:-}
       SKY_TRACKS_HOURS: ${SKY_TRACKS_HOURS:-}
+      # Recording (gateway/record.go): every request to an outside API and its answer, one file an upstream a day. Off unless GATEWAY_RECORD names a folder: in here
+      # use /data/record (the gateway-data volume). With the object store's keys a finished day goes into the bucket under archive/gateway/ and leaves the volume.
+      GATEWAY_RECORD: ${GATEWAY_RECORD:-}
+      GATEWAY_RECORD_UPSTREAMS: ${GATEWAY_RECORD_UPSTREAMS:-}
+      GATEWAY_RECORD_DAYS: ${GATEWAY_RECORD_DAYS:-7}
+      GATEWAY_RECORD_MAX_MB: ${GATEWAY_RECORD_MAX_MB:-2048}
+      GATEWAY_RECORD_UPLOAD_MINUTES: ${GATEWAY_RECORD_UPLOAD_MINUTES:-15}
+      # The object store the recording is put in (assets/docker-compose.yml), at an address like the graphics server's: by default the one published on this machine.
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://host.docker.internal:9000}
+      S3_BUCKET: ${S3_BUCKET:-graphics-assets}
+      S3_ACCESS_KEY: ${ASSETS_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${ASSETS_SECRET_KEY:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
       GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Serve only what the cache holds and never call the API, e.g. to restart without hitting it.
@@ -89,6 +102,8 @@ services:
       API_CACHE_DAYS: ${API_CACHE_DAYS:-7}
       API_CACHE_MAX_MB: ${API_CACHE_MAX_MB:-512}
     ports: ['8081:8081']
+    # host.docker.internal is this machine, for the object store's default address (Docker Desktop has it; Linux needs this line).
+    extra_hosts: ['host.docker.internal:host-gateway']
     volumes:
       - gateway-data:/data
 

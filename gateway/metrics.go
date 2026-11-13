@@ -44,6 +44,14 @@ func (h *Hub) serveMetrics(w http.ResponseWriter, _ *http.Request, _ Client) {
 		}
 		return 0
 	})
+	if h.rec != nil {
+		counts, failed := h.rec.Recorded()
+		fmt.Fprintf(&b, "# HELP gfx_gateway_recorded_total Requests to the outside API written to the recording (GATEWAY_RECORD), by upstream.\n# TYPE gfx_gateway_recorded_total counter\n")
+		for _, n := range names {
+			fmt.Fprintf(&b, "gfx_gateway_recorded_total{upstream=%q} %d\n", n, counts[n])
+		}
+		fmt.Fprintf(&b, "# HELP gfx_gateway_record_failures_total Writes to the recording that failed.\n# TYPE gfx_gateway_record_failures_total counter\ngfx_gateway_record_failures_total %d\n", failed)
+	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	gauge := func(name, kind, help string, v float64) {

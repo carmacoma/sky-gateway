@@ -25,6 +25,12 @@ func main() {
 	defer stop()
 
 	hub := NewHub(cfg.Clients, cfg.PublicBase, cfg.CacheOnly)
+	rec, err := NewRecorder(cfg.RecordDir, cfg.RecordUpstreams, cfg.RecordDays, cfg.RecordMax, newS3Store(cfg.S3Endpoint, cfg.S3Bucket, cfg.S3Region, cfg.S3AccessKey, cfg.S3SecretKey), cfg.RecordEvery)
+	if err != nil {
+		fatal("recording", "dir", cfg.RecordDir, "err", err)
+	}
+	hub.rec = rec
+	go rec.Run(ctx)
 	if weak := weakClients(cfg.Clients); len(weak) > 0 {
 		slog.Warn("weak client key: a key is one that is written in the repository or a placeholder, so anyone who has read the documentation can use it on this gateway: make real ones, e.g. `openssl rand -hex 16`; scripts/dev-stack.sh and the live scripts do it for you", "clients", strings.Join(weak, ", "), "addr", cfg.Addr)
 	}
@@ -35,6 +41,7 @@ func main() {
 	add := func(up Upstream, set upstreamSettings) {
 		store := &fileStore{dir: filepath.Join(cfg.DataDir, up.Name())}
 		eng := NewEngine(up, store)
+		eng.SetRecorder(rec)
 		if set.Prefix != "" {
 			eng.SetLimits(set.gap(), set.Budget)
 		}
