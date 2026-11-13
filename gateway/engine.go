@@ -39,13 +39,16 @@ type Engine struct {
 	rejected map[string]rejection // upstream 400, 401, 410 and 422 answers, remembered the same way
 	lims     map[string]*limiter  // the limiters, by class: "" for the ordinary requests, and one for each class the upstream paces apart (see Pacer)
 	seq      uint64               // arrival order for the limiters' queues
+	gap      time.Duration        // the least time between two ordinary requests, from the settings (SetLimits); 0: from the upstream's RPS or Interval
+	budget   int                  // calls allowed an hour (<NAME>_BUDGET); 0: none
+	spent    []time.Time          // when the calls of the last hour went out, while there is a budget
 	br       breaker
 
 	retryWait   time.Duration // pause before the first retry; doubles for the second
 	backoffBase time.Duration
 
 	stats struct {
-		upstream, fresh, stale, shared, refused, errors, busy atomic.Int64
+		upstream, fresh, stale, shared, refused, errors, busy, overBudget atomic.Int64
 	}
 }
 
@@ -327,6 +330,8 @@ func (g *Engine) refresh(ctx context.Context, u string, old *gwEntry) (Result, e
 		// The caller gave up (the server stopped asking, e.g. when a controller changed day); the API did nothing wrong, so the breaker is left alone.
 	case errors.As(err, &qe):
 		// The caller's time ran out while it waited for its turn in our limiter (a long queue is ours, not the upstream's): nothing was asked, the breaker is left alone.
+	case errors.As(err, new(*budgetError)):
+		// Our own budget for the upstream is spent: nothing was asked, the breaker is left alone.
 	default:
 		g.noteFailure(err)
 	}
@@ -385,6 +390,9 @@ func (g *Engine) fetchUpstream(ctx context.Context, u string, prio *atomic.Int32
 		if werr := g.wait(ctx, u, prio); werr != nil {
 			return nil, &queueError{werr}
 		}
+		if berr := g.spend(Priority(prio.Load())); berr != nil {
+			return nil, berr
+		}
 		var body []byte
 		var retry bool
 		g.stats.upstream.Add(1)
@@ -422,12 +430,74 @@ func (g *Engine) Backlog(u string, p Priority) time.Duration {
 	return max(time.Until(l.next), 0) + time.Duration(l.ahead(p))*gap
 }
 
+// SetLimits sets the least time between two ordinary requests (0 leaves the upstream's own RPS or Interval) and the calls allowed an hour (0: no
+// budget), from the upstream's settings (settings.go).
+func (g *Engine) SetLimits(gap time.Duration, budget int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.gap, g.budget = gap, budget
+}
+
+// budgetLow is the share of an hour's budget kept for the requests that matter: once only this much is left, background requests are refused.
+const budgetLow = 0.2
+
+// budgetError is a request our own budget for the upstream would not allow: nothing was asked. retry is when a call leaves the hour.
+type budgetError struct {
+	label string
+	left  int
+	retry time.Duration
+}
+
+func (e *budgetError) Error() string {
+	if e.left > 0 {
+		return fmt.Sprintf("%s: only %d calls are left of this hour's budget, kept for the graphics on air and the next races; background requests wait", e.label, e.left)
+	}
+	return fmt.Sprintf("%s: this hour's budget of calls is spent", e.label)
+}
+
+// spend takes one call from the hour's budget for a request of priority p, or says why not: none left, or so few that only requests that are not
+// background may have them. With no budget it always allows.
+func (g *Engine) spend(p Priority) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.budget <= 0 {
+		return nil
+	}
+	now := time.Now()
+	g.pruneSpent(now)
+	left := g.budget - len(g.spent)
+	if left <= 0 || (p == PriorityBackground && float64(left) <= budgetLow*float64(g.budget)) {
+		g.stats.overBudget.Add(1)
+		retry := time.Second
+		if len(g.spent) > 0 {
+			retry = max(g.spent[0].Add(time.Hour).Sub(now), time.Second)
+		}
+		return &budgetError{label: g.up.Label(), left: max(left, 0), retry: retry}
+	}
+	g.spent = append(g.spent, now)
+	return nil
+}
+
+// pruneSpent forgets the calls older than an hour. Caller holds g.mu.
+func (g *Engine) pruneSpent(now time.Time) {
+	i := 0
+	for i < len(g.spent) && now.Sub(g.spent[i]) >= time.Hour {
+		i++
+	}
+	g.spent = g.spent[i:]
+}
+
 // pace is the limiter class of u ("" for the ordinary one) and the gap after each of its requests.
 func (g *Engine) pace(u string) (class string, gap time.Duration) {
 	gap = time.Second / time.Duration(max(g.up.RPS(), 1))
 	if iv, ok := g.up.(interface{ Interval() time.Duration }); ok && iv.Interval() > 0 {
 		gap = iv.Interval() // an upstream that allows fewer than one request a second says so as a gap
 	}
+	g.mu.Lock()
+	if g.gap > 0 {
+		gap = g.gap // the settings' rate or gap (<NAME>_RPS, <NAME>_INTERVAL_MS)
+	}
+	g.mu.Unlock()
 	if pc, ok := g.up.(Pacer); ok {
 		if c, pg := pc.Pace(u); c != "" && pg > 0 {
 			return c, pg
@@ -584,6 +654,9 @@ type EngineStatus struct {
 	Reason   string         `json:"pauseReason,omitempty"`
 	Queued   map[string]int `json:"queued,omitempty"` // requests waiting for a turn now, by priority
 	Busy     int64          `json:"refusedBusy"`      // readers sent away because the queue was long (readBacklogMax)
+	Budget   int            `json:"budgetPerHour,omitempty"`
+	Left     *int           `json:"budgetLeft,omitempty"` // calls left of the last hour's budget, when there is one
+	Over     int64          `json:"refusedOverBudget"`    // requests our own budget refused
 }
 
 func (g *Engine) Status() EngineStatus {
@@ -592,7 +665,12 @@ func (g *Engine) Status() EngineStatus {
 	s := EngineStatus{
 		Upstream: g.stats.upstream.Load(), Fresh: g.stats.fresh.Load(), Stale: g.stats.stale.Load(),
 		Shared: g.stats.shared.Load(), Refused: g.stats.refused.Load(), Errors: g.stats.errors.Load(),
-		Cached: len(g.mem), Busy: g.stats.busy.Load(),
+		Cached: len(g.mem), Busy: g.stats.busy.Load(), Over: g.stats.overBudget.Load(),
+	}
+	if g.budget > 0 {
+		g.pruneSpent(time.Now())
+		left := max(g.budget-len(g.spent), 0)
+		s.Budget, s.Left = g.budget, &left
 	}
 	for _, l := range g.lims {
 		for _, w := range l.waiting {

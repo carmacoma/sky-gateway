@@ -106,7 +106,7 @@ func TestRasSettings(t *testing.T) {
 	t.Setenv("RAS_CLIENT_ID", "client-1")
 	t.Setenv("RAS_CLIENT_SECRET", rasTestSecret)
 	c, err := loadConfig()
-	if err != nil || c.RasRPS != 2 || c.RasTTL != 30*time.Second || c.rasAuth().mode() != "client client-1" || !strings.HasPrefix(c.RasTokenURL, "https://sso.dev.racingandsports.com/") {
+	if err != nil || c.Ras.RPS != 2 || c.Ras.TTL != 30*time.Second || c.rasAuth().mode() != "client client-1" || !strings.HasPrefix(c.Ras.TokenURL, "https://sso.dev.racingandsports.com/") {
 		t.Errorf("client settings: %v %+v", err, c)
 	}
 	t.Setenv("RAS_URL", "https://ras.example")

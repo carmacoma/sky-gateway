@@ -13,45 +13,74 @@ name: gfx-gateway
 services:
   # The gateway (gateway/): the one place outside APIs are called from, as its own service. The graphics server (a "full" client) and the Tips Portal
   # (a "read" client) ask it for the data and it caches, shares, rate limits and backs off. Keys are at least 16 characters; GATEWAY_CLIENTS replaces both.
-  # To point it at the fake API (see fakeapi below) set TAB_API_ROOT=http://fakeapi:8090/v1/tab-info-service/racing/dates/.
   # See gateway/README.md.
   gateway:
     build: .
     restart: unless-stopped
     environment:
       GATEWAY_CLIENTS: ${GATEWAY_CLIENTS:-portal:${GATEWAY_KEY:-dev-portal-key-00000},graphics:${GATEWAY_GRAPHICS_KEY:-dev-graphics-key-0000}:full}
-      TAB_API_ROOT: ${TAB_API_ROOT:-https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/}
+      # Each upstream reads the same settings with its own prefix (gateway/README.md, Settings; gateway/settings.go): <NAME>_URL (empty leaves it out; TAB has a
+      # default), _SECONDS (how long a copy is kept), _RPS or _INTERVAL_MS (the rate, or the least gap between calls), _BUDGET (calls an hour, for an API that
+      # counts them), and for an API that signs in _TOKEN or _CLIENT_ID, _CLIENT_SECRET and _TOKEN_URL. Empty here means the gateway's own default, so the
+      # defaults are written once, in settings.go. TestComposeFileListsEverySetting checks that every name is here.
+      # TAB. To point it at the fake API (see fakeapi below) set TAB_URL=http://fakeapi:8090/v1/tab-info-service/racing/dates/.
+      TAB_URL: ${TAB_URL:-}
+      TAB_SECONDS: ${TAB_SECONDS:-}
+      TAB_RPS: ${TAB_RPS:-}
+      TAB_INTERVAL_MS: ${TAB_INTERVAL_MS:-}
+      TAB_BUDGET: ${TAB_BUDGET:-}
       TAB_JURISDICTION: ${TAB_JURISDICTION:-NSW}
-      GATEWAY_RPS: ${GATEWAY_RPS:-4}
-      GATEWAY_LISTING_SECONDS: ${GATEWAY_LISTING_SECONDS:-20}
-      # The third-party tips feed the Tips Portal imports (served at /tipsfeed/...). Only a machine the feed allows can reach it. Empty: not served.
+      # The third-party tips feed the Tips Portal imports (served at /tipsfeed/...). Only a machine the feed allows can reach it.
       TIPS_FEED_URL: ${TIPS_FEED_URL:-}
-      TIPS_FEED_SECONDS: ${TIPS_FEED_SECONDS:-30}
+      TIPS_FEED_SECONDS: ${TIPS_FEED_SECONDS:-}
+      TIPS_FEED_RPS: ${TIPS_FEED_RPS:-}
+      TIPS_FEED_INTERVAL_MS: ${TIPS_FEED_INTERVAL_MS:-}
+      TIPS_FEED_BUDGET: ${TIPS_FEED_BUDGET:-}
+      # Sky's Data-DigiAPI (docs/DIGIAPI.md): one call every 5 s unless DIGIAPI_INTERVAL_MS or DIGIAPI_RPS says otherwise.
       DIGIAPI_URL: ${DIGIAPI_URL:-}
-      DIGIAPI_SECONDS: ${DIGIAPI_SECONDS:-30}
-      DIGIAPI_INTERVAL_MS: ${DIGIAPI_INTERVAL_MS:-5000}
+      DIGIAPI_SECONDS: ${DIGIAPI_SECONDS:-}
+      DIGIAPI_RPS: ${DIGIAPI_RPS:-}
+      DIGIAPI_INTERVAL_MS: ${DIGIAPI_INTERVAL_MS:-}
+      DIGIAPI_BUDGET: ${DIGIAPI_BUDGET:-}
       DIGIAPI_RESULT_MS: ${DIGIAPI_RESULT_MS:-0}
       # Sky's track list (gateway/skytracks.go): reachable only from Sky's network, like the DigiAPI. Empty: not served, and the venue registry does not fill Sky's codes and ids from it.
       SKY_TRACKS_URL: ${SKY_TRACKS_URL:-}
-      SKY_TRACKS_HOURS: ${SKY_TRACKS_HOURS:-168}
+      SKY_TRACKS_SECONDS: ${SKY_TRACKS_SECONDS:-}
+      SKY_TRACKS_RPS: ${SKY_TRACKS_RPS:-}
+      SKY_TRACKS_INTERVAL_MS: ${SKY_TRACKS_INTERVAL_MS:-}
+      SKY_TRACKS_BUDGET: ${SKY_TRACKS_BUDGET:-}
       # Sky's silks host (a plain image host): the gateway fetches each runner's picture once and serves it, with no key, at /silks/JC<SilkColor>.png. Empty: not served.
       SILKS_HOST_URL: ${SILKS_HOST_URL:-}
-      # Racing and Sports' GraphQL API (docs/RAS.md), served at /ras/... to a full key. A token: RAS_TOKEN (DEMO), or the account's client ID and secret. Empty RAS_URL: not served.
+      SILKS_HOST_SECONDS: ${SILKS_HOST_SECONDS:-}
+      SILKS_HOST_RPS: ${SILKS_HOST_RPS:-}
+      SILKS_HOST_INTERVAL_MS: ${SILKS_HOST_INTERVAL_MS:-}
+      SILKS_HOST_BUDGET: ${SILKS_HOST_BUDGET:-}
+      # Racing and Sports' GraphQL API (docs/RAS.md), served at /ras/... to a full key. A token: RAS_TOKEN (DEMO), or the account's client ID and secret.
       RAS_URL: ${RAS_URL:-}
+      RAS_SECONDS: ${RAS_SECONDS:-}
+      RAS_RPS: ${RAS_RPS:-}
+      RAS_INTERVAL_MS: ${RAS_INTERVAL_MS:-}
+      RAS_BUDGET: ${RAS_BUDGET:-}
       RAS_TOKEN: ${RAS_TOKEN:-}
-      RAS_TOKEN_URL: ${RAS_TOKEN_URL:-https://sso.dev.racingandsports.com/realms/ras/protocol/openid-connect/token}
+      RAS_TOKEN_URL: ${RAS_TOKEN_URL:-}
       RAS_CLIENT_ID: ${RAS_CLIENT_ID:-}
       RAS_CLIENT_SECRET: ${RAS_CLIENT_SECRET:-}
-      RAS_SECONDS: ${RAS_SECONDS:-30}
-      RAS_RPS: ${RAS_RPS:-2}
-      # BetMakers' RaceOdds GraphQL API (gateway/betmakers.go), served at /betmakers/... to a full key. A token: BETMAKERS_TOKEN (DEMO-ALL on integration), or the account's client ID and secret. Empty BETMAKERS_URL: not served.
+      # BetMakers' RaceOdds GraphQL API (gateway/betmakers.go), served at /betmakers/... to a full key. A token: BETMAKERS_TOKEN (DEMO-ALL on integration), or the account's client ID and secret.
       BETMAKERS_URL: ${BETMAKERS_URL:-}
+      BETMAKERS_SECONDS: ${BETMAKERS_SECONDS:-}
+      BETMAKERS_RPS: ${BETMAKERS_RPS:-}
+      BETMAKERS_INTERVAL_MS: ${BETMAKERS_INTERVAL_MS:-}
+      BETMAKERS_BUDGET: ${BETMAKERS_BUDGET:-}
       BETMAKERS_TOKEN: ${BETMAKERS_TOKEN:-}
-      BETMAKERS_TOKEN_URL: ${BETMAKERS_TOKEN_URL:-https://issuer.coreapi.gcpintau.tbm.sh/oauth2/token}
+      BETMAKERS_TOKEN_URL: ${BETMAKERS_TOKEN_URL:-}
       BETMAKERS_CLIENT_ID: ${BETMAKERS_CLIENT_ID:-}
       BETMAKERS_CLIENT_SECRET: ${BETMAKERS_CLIENT_SECRET:-}
-      BETMAKERS_SECONDS: ${BETMAKERS_SECONDS:-15}
-      BETMAKERS_RPS: ${BETMAKERS_RPS:-4}
+      # The names from before the shared shape, passed as they are so a .env that still has them keeps working (a new name that is set wins; the gateway logs
+      # which old ones are in use). SKY_TRACKS_HOURS is in hours.
+      TAB_API_ROOT: ${TAB_API_ROOT:-}
+      GATEWAY_RPS: ${GATEWAY_RPS:-}
+      GATEWAY_LISTING_SECONDS: ${GATEWAY_LISTING_SECONDS:-}
+      SKY_TRACKS_HOURS: ${SKY_TRACKS_HOURS:-}
       GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Serve only what the cache holds and never call the API, e.g. to restart without hitting it.
@@ -65,7 +94,7 @@ services:
 
   # A stand-in for the TAB API that replays the recording the server makes in live mode
   # (server/fixtures/live), for testing without the internet. Not started by default:
-  #   TAB_API_ROOT=http://fakeapi:8090/v1/tab-info-service/racing/dates/ docker compose -f gateway/docker-compose.yml --profile fake up --build -d
+  #   TAB_URL=http://fakeapi:8090/v1/tab-info-service/racing/dates/ docker compose -f gateway/docker-compose.yml --profile fake up --build -d
   # (from the repository's folder; the graphics server, started from the root file with FIXTURE_FILE= empty, then asks this gateway for it)
   fakeapi:
     profiles: ['fake']
@@ -86,7 +115,7 @@ services:
 
   # The simulator (sim/): stands in for TAB and Sky's tips feed at their real paths, with a clock, failure switches and a scripted timeline under
   # /__sim/ (see sim/README.md). Not started by default. It is the gateway's upstream, so it runs in the gateway's file. To run the whole system against it (no internet needed):
-  #   TAB_API_ROOT=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL='http://sim:8095/ott-tips?limit=5000' \
+  #   TAB_URL=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL='http://sim:8095/ott-tips?limit=5000' \
   #     docker compose -f gateway/docker-compose.yml --profile sim up --build -d
   # and start the rest from the root file with FIXTURE_FILE= (empty)
   # It replays server/fixtures/live (the recording the server makes in live mode) or, with SIM_DATA_NAME=<file in server/fixtures>, a TAB crawl, or

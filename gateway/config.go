@@ -8,121 +8,100 @@ import (
 	"time"
 )
 
-// Config is read from the environment (names kept from when the gateway was part of the graphics server).
+// Config is read from the environment. Each upstream's settings have the shared shape (settings.go); the rest are the gateway's own.
 type Config struct {
-	Addr         string        // GATEWAY_ADDR: where it listens
-	DataDir      string        // GATEWAY_DATA_DIR: the cache, one folder per upstream
-	Clients      []Client      // GATEWAY_CLIENTS, or the one client made from GATEWAY_KEY
-	PublicBase   string        // GATEWAY_PUBLIC_BASE: what links in served responses point at
-	CacheOnly    bool          // CACHE_ONLY: never call an upstream (a full caller's forced refresh excepted)
-	CacheDays    int           // API_CACHE_DAYS: how long a cached response is kept without being rewritten
-	CacheMaxMB   int           // API_CACHE_MAX_MB: the most the cache may hold (the oldest go first)
-	TabRoot      string        // TAB_API_ROOT: the TAB racing dates endpoint
-	TabJur       string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
-	TabRPS       int           // GATEWAY_RPS: most TAB requests per second, across everything
-	ListingTTL   time.Duration // GATEWAY_LISTING_SECONDS: how long the day's meetings listing is reused
-	FeedURL      string        // TIPS_FEED_URL: the third-party tips feed (see tipsfeed.go); empty leaves it out
-	FeedTTL      time.Duration // TIPS_FEED_SECONDS: how long a copy of it is reused
-	DigiURL      string        // DIGIAPI_URL: Sky's Data-DigiAPI (see digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; empty leaves it out
-	DigiTTL      time.Duration // DIGIAPI_SECONDS: how long a copy of an answer is reused for a race that is near (a race far away is kept longer, a closed one shorter; see TTL in digiapi.go)
-	DigiResult   time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
-	SkyTracksURL string        // SKY_TRACKS_URL: Sky's track list (see skytracks.go), e.g. https://dashboard.skyracing.cloud/tracks/getskytracklist; reachable only from Sky's network; empty leaves it out
-	SkyTracksTTL time.Duration // SKY_TRACKS_HOURS: how long a copy is reused (168, a week: the list changes rarely)
-	SilksURL     string        // SILKS_HOST_URL: Sky's silks host (see silks.go), e.g. https://silks.skyracing.com.au; empty leaves it out
-	DigiGap      time.Duration // DIGIAPI_INTERVAL_MS: the least time between two calls to it (5000 until the API allowed more; 200 is five a second)
-	RasURL       string        // RAS_URL: Racing and Sports' GraphQL endpoint (see ras.go), e.g. https://demogql.dev.racingandsports.com/query; empty leaves it out
-	RasTTL       time.Duration // RAS_SECONDS: how long a copy of an answer is reused for a race that is near (see TTL in ras.go)
-	RasRPS       int           // RAS_RPS: most requests a second to it
-	// How the gateway gets RAS's bearer token: RAS_TOKEN, a fixed one (the public DEMO token), or the account's RAS_CLIENT_ID and RAS_CLIENT_SECRET,
-	// exchanged at RAS_TOKEN_URL for a token that is renewed before it expires. Never logged.
-	RasToken, RasTokenURL, RasClientID, RasSecret string
-	BmURL                                         string        // BETMAKERS_URL: BetMakers' RaceOdds GraphQL endpoint (see betmakers.go), e.g. https://graphql.deltafusor.gcpintau.tbm.sh/query; empty leaves it out
-	BmTTL                                         time.Duration // BETMAKERS_SECONDS: how long a copy of an answer is reused for a race that is near (see TTL in betmakers.go)
-	BmRPS                                         int           // BETMAKERS_RPS: most requests a second to it (BetMakers throttles at 10)
-	// How the gateway gets BetMakers' bearer token: BETMAKERS_TOKEN, a fixed one (DEMO-ALL on the integration environment), or the account's
-	// BETMAKERS_CLIENT_ID and BETMAKERS_CLIENT_SECRET, exchanged at BETMAKERS_TOKEN_URL for a token that is renewed before it expires. Never logged.
-	BmToken, BmTokenURL, BmClientID, BmSecret string
+	Addr       string        // GATEWAY_ADDR: where it listens
+	DataDir    string        // GATEWAY_DATA_DIR: the cache, one folder per upstream
+	Clients    []Client      // GATEWAY_CLIENTS, or the one client made from GATEWAY_KEY
+	PublicBase string        // GATEWAY_PUBLIC_BASE: what links in served responses point at
+	CacheOnly  bool          // CACHE_ONLY: never call an upstream (a full caller's forced refresh excepted)
+	CacheDays  int           // API_CACHE_DAYS: how long a cached response is kept without being rewritten
+	CacheMaxMB int           // API_CACHE_MAX_MB: the most the cache may hold (the oldest go first)
+	TabJur     string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
+	DigiResult time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
+
+	Tab       upstreamSettings // TAB_*: the TAB racing dates endpoint (TAB_URL); TAB_SECONDS is how long the day's meetings listing is reused
+	Feed      upstreamSettings // TIPS_FEED_*: the third-party tips feed (tipsfeed.go)
+	Digi      upstreamSettings // DIGIAPI_*: Sky's Data-DigiAPI (digiapi.go), e.g. https://sra-digiapi.skyracing.cloud; DIGIAPI_SECONDS is for a race that is near (see TTL in digiapi.go)
+	SkyTracks upstreamSettings // SKY_TRACKS_*: Sky's track list (skytracks.go), reachable only from Sky's network
+	Silks     upstreamSettings // SILKS_HOST_*: Sky's silks host (silks.go), e.g. https://silks.skyracing.com.au
+	Ras       upstreamSettings // RAS_*: Racing and Sports' GraphQL endpoint (ras.go); a token from RAS_TOKEN, or RAS_CLIENT_ID and RAS_CLIENT_SECRET at RAS_TOKEN_URL
+	Bm        upstreamSettings // BETMAKERS_*: BetMakers' RaceOdds GraphQL endpoint (betmakers.go); a token from BETMAKERS_TOKEN, or the client ID and secret
 }
 
 func loadConfig() (Config, error) {
 	c := Config{
-		Addr:         env("GATEWAY_ADDR", ":8081"),
-		DataDir:      env("GATEWAY_DATA_DIR", "data"),
-		PublicBase:   strings.TrimRight(env("GATEWAY_PUBLIC_BASE", ""), "/"),
-		CacheOnly:    env("CACHE_ONLY", "false") == "true",
-		CacheDays:    envInt("API_CACHE_DAYS", 7),
-		CacheMaxMB:   envInt("API_CACHE_MAX_MB", 512),
-		TabRoot:      env("TAB_API_ROOT", "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/"),
-		TabJur:       env("TAB_JURISDICTION", "NSW"),
-		TabRPS:       envInt("GATEWAY_RPS", 4),
-		ListingTTL:   time.Duration(envInt("GATEWAY_LISTING_SECONDS", 20)) * time.Second,
-		FeedURL:      env("TIPS_FEED_URL", ""),
-		FeedTTL:      time.Duration(envInt("TIPS_FEED_SECONDS", 30)) * time.Second,
-		DigiURL:      env("DIGIAPI_URL", ""),
-		SilksURL:     env("SILKS_HOST_URL", ""),
-		SkyTracksURL: env("SKY_TRACKS_URL", ""),
-		SkyTracksTTL: time.Duration(envInt("SKY_TRACKS_HOURS", 168)) * time.Hour,
-		DigiTTL:      time.Duration(envInt("DIGIAPI_SECONDS", 30)) * time.Second,
-		DigiResult:   time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
-		DigiGap:      time.Duration(envInt("DIGIAPI_INTERVAL_MS", 5000)) * time.Millisecond,
-		RasURL:       env("RAS_URL", ""),
-		RasTTL:       time.Duration(envInt("RAS_SECONDS", 30)) * time.Second,
-		RasRPS:       envInt("RAS_RPS", 2),
-		RasToken:     env("RAS_TOKEN", ""),
-		// The dev realm's sign-in server: the one the account in use was issued on (docs/RAS.md).
-		RasTokenURL: env("RAS_TOKEN_URL", "https://sso.dev.racingandsports.com/realms/ras/protocol/openid-connect/token"),
-		RasClientID: env("RAS_CLIENT_ID", ""),
-		RasSecret:   env("RAS_CLIENT_SECRET", ""),
-		BmURL:       env("BETMAKERS_URL", ""),
-		BmTTL:       time.Duration(envInt("BETMAKERS_SECONDS", 15)) * time.Second,
-		BmRPS:       envInt("BETMAKERS_RPS", 4),
-		BmToken:     env("BETMAKERS_TOKEN", ""),
-		// The integration environment's issuer (docs/betmakers); production has its own, given at go-live.
-		BmTokenURL: env("BETMAKERS_TOKEN_URL", "https://issuer.coreapi.gcpintau.tbm.sh/oauth2/token"),
-		BmClientID: env("BETMAKERS_CLIENT_ID", ""),
-		BmSecret:   env("BETMAKERS_CLIENT_SECRET", ""),
+		Addr:       env("GATEWAY_ADDR", ":8081"),
+		DataDir:    env("GATEWAY_DATA_DIR", "data"),
+		PublicBase: strings.TrimRight(env("GATEWAY_PUBLIC_BASE", ""), "/"),
+		CacheOnly:  env("CACHE_ONLY", "false") == "true",
+		CacheDays:  envInt("API_CACHE_DAYS", 7),
+		CacheMaxMB: envInt("API_CACHE_MAX_MB", 512),
+		TabJur:     env("TAB_JURISDICTION", "NSW"),
+		DigiResult: time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
+		Tab:        readUpstream(specTab),
+		Feed:       readUpstream(specFeed),
+		Digi:       readUpstream(specDigi),
+		SkyTracks:  readUpstream(specSkyTracks),
+		Silks:      readUpstream(specSilks),
+		Ras:        readUpstream(specRas),
+		Bm:         readUpstream(specBm),
 	}
-	if c.BmURL != "" {
+	if c.Bm.URL != "" {
 		if c.bmAuth() == nil {
 			return c, fmt.Errorf("BETMAKERS_URL is set but there is no way to get a token: set BETMAKERS_TOKEN, or BETMAKERS_CLIENT_ID and BETMAKERS_CLIENT_SECRET (with BETMAKERS_TOKEN_URL an http(s) address)")
 		}
-		if newBmUpstream(c.BmURL, c.BmTTL, c.BmRPS, c.bmAuth()) == nil {
-			return c, fmt.Errorf("BETMAKERS_URL %q is not an http(s) address with a path", c.BmURL)
+		if newBmUpstream(c.Bm.URL, c.Bm.TTL, c.Bm.RPS, c.bmAuth()) == nil {
+			return c, fmt.Errorf("BETMAKERS_URL %q is not an http(s) address with a path", c.Bm.URL)
 		}
 	}
-	if c.RasURL != "" {
+	if c.Ras.URL != "" {
 		if c.rasAuth() == nil {
 			return c, fmt.Errorf("RAS_URL is set but there is no way to get a token: set RAS_TOKEN, or RAS_CLIENT_ID and RAS_CLIENT_SECRET (with RAS_TOKEN_URL an http(s) address)")
 		}
-		if newRasUpstream(c.RasURL, c.RasTTL, c.RasRPS, c.rasAuth()) == nil {
-			return c, fmt.Errorf("RAS_URL %q is not an http(s) address with a path", c.RasURL)
+		if newRasUpstream(c.Ras.URL, c.Ras.TTL, c.Ras.RPS, c.rasAuth()) == nil {
+			return c, fmt.Errorf("RAS_URL %q is not an http(s) address with a path", c.Ras.URL)
 		}
 	}
-	if c.FeedURL != "" && newFeedUpstream(c.FeedURL, c.FeedTTL, 1) == nil {
-		return c, fmt.Errorf("TIPS_FEED_URL %q is not an http(s) address with a path", c.FeedURL)
+	if c.Feed.URL != "" && newFeedUpstream(c.Feed.URL, c.Feed.TTL, c.Feed.RPS) == nil {
+		return c, fmt.Errorf("TIPS_FEED_URL %q is not an http(s) address with a path", c.Feed.URL)
 	}
-	if c.DigiURL != "" && newDigiUpstream(c.DigiURL, c.DigiTTL, c.DigiGap) == nil {
-		return c, fmt.Errorf("DIGIAPI_URL %q is not an http(s) address", c.DigiURL)
+	if c.Digi.URL != "" && newDigiUpstream(c.Digi.URL, c.Digi.TTL, c.Digi.gap()) == nil {
+		return c, fmt.Errorf("DIGIAPI_URL %q is not an http(s) address", c.Digi.URL)
 	}
-	if c.SkyTracksURL != "" && newSkyTracksUpstream(c.SkyTracksURL, c.SkyTracksTTL) == nil {
-		return c, fmt.Errorf("SKY_TRACKS_URL %q is not an http(s) address with a path", c.SkyTracksURL)
+	if c.SkyTracks.URL != "" && newSkyTracksUpstream(c.SkyTracks.URL, c.SkyTracks.TTL) == nil {
+		return c, fmt.Errorf("SKY_TRACKS_URL %q is not an http(s) address with a path", c.SkyTracks.URL)
 	}
-	if c.SilksURL != "" && newSilksUpstream(c.SilksURL, time.Hour, 1) == nil {
-		return c, fmt.Errorf("SILKS_HOST_URL %q is not an http(s) address", c.SilksURL)
+	if c.Silks.URL != "" && newSilksUpstream(c.Silks.URL, c.Silks.TTL, c.Silks.RPS) == nil {
+		return c, fmt.Errorf("SILKS_HOST_URL %q is not an http(s) address", c.Silks.URL)
 	}
 	clients, err := parseClients(env("GATEWAY_CLIENTS", ""), env("GATEWAY_KEY", ""))
 	c.Clients = clients
 	return c, err
 }
 
+// upstreams are the settings of every upstream, for what applies to them all (the engine's limits, the old names in use).
+func (c Config) upstreams() []upstreamSettings {
+	return []upstreamSettings{c.Tab, c.Feed, c.Digi, c.SkyTracks, c.Silks, c.Ras, c.Bm}
+}
+
+// oldNames are the names from before the settings shape that are set, so the start-up log can say to rename them.
+func (c Config) oldNames() []string {
+	var out []string
+	for _, s := range c.upstreams() {
+		out = append(out, s.OldNames...)
+	}
+	return out
+}
+
 // rasAuth is how the RAS token is got, from the settings: nil if there is no way.
 func (c Config) rasAuth() *rasAuth {
-	return newRasAuth(c.RasToken, c.RasTokenURL, c.RasClientID, c.RasSecret)
+	return newRasAuth(c.Ras.Token, c.Ras.TokenURL, c.Ras.ClientID, c.Ras.Secret)
 }
 
 // bmAuth is how the BetMakers token is got, from the settings: nil if there is no way.
 func (c Config) bmAuth() *bmAuth {
-	return newBmAuth(c.BmToken, c.BmTokenURL, c.BmClientID, c.BmSecret)
+	return newBmAuth(c.Bm.Token, c.Bm.TokenURL, c.Bm.ClientID, c.Bm.Secret)
 }
 
 // parseClients reads "name:key" or "name:key:full" items, separated by commas. The older single GATEWAY_KEY is one reader called "default".

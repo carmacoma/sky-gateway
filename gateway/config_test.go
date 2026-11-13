@@ -38,7 +38,7 @@ func TestFeedURLIsChecked(t *testing.T) {
 	}
 	t.Setenv("TIPS_FEED_URL", "https://sra.example/ott-tips?server=c")
 	c, err := loadConfig()
-	if err != nil || c.FeedURL == "" || c.FeedTTL != 30*time.Second {
+	if err != nil || c.Feed.URL == "" || c.Feed.TTL != 30*time.Second {
 		t.Errorf("%+v %v", c, err)
 	}
 }

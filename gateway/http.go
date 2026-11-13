@@ -234,6 +234,13 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, who Client) {
 			jsonError(w, se.code, failure.Error())
 			return
 		}
+		var be *budgetError
+		if errors.As(failure, &be) {
+			// Our own budget for the upstream would not allow the call, and nothing is held: ask again when a call leaves the hour.
+			w.Header().Set("Retry-After", strconv.Itoa(int(be.retry.Seconds()+0.999)))
+			jsonError(w, http.StatusServiceUnavailable, failure.Error())
+			return
+		}
 		jsonError(w, http.StatusBadGateway, failure.Error())
 		return
 	}
