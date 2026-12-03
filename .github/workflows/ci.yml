@@ -73,6 +73,7 @@ jobs:
       - name: Build and push the three images
         env:
           OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           REF: ${{ github.ref }}
           REF_TYPE: ${{ github.ref_type }}
@@ -85,7 +86,8 @@ jobs:
           for img in gateway sim fakeapi; do
             repo="ghcr.io/$owner/sky-gateway/$img"
             args=(); for t in "${tags[@]}"; do args+=(-t "$repo:$t"); done
-            docker build "${args[@]}" "$img"
+            # The source label links a new package to this repository, which is what lets the workflow's own token push it (without it the registry answers "denied").
+            docker build --label "org.opencontainers.image.source=https://github.com/$REPO" "${args[@]}" "$img"
             for t in "${tags[@]}"; do docker push "$repo:$t"; done
             echo "pushed $repo: ${tags[*]}"
           done
