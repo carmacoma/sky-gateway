@@ -1,0 +1,14 @@
+{
+  "name": "metrics-is-prometheus-text",
+  "about": "With a key, /metrics answers in the Prometheus text format.",
+  "as": "read",
+  "request": {
+    "path": "/metrics"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "<prefix:text/plain; version=0.0.4>"
+    }
+  }
+}

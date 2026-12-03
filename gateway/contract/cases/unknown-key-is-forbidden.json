@@ -1,0 +1,17 @@
+{
+  "name": "unknown-key-is-forbidden",
+  "about": "A key nobody holds gets the same 403 as no key, so the answer does not say which keys exist.",
+  "as": "wrong",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "Forbidden"
+    }
+  }
+}

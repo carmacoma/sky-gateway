@@ -1,0 +1,56 @@
+{
+  "name": "force-refreshes-for-a-full-key",
+  "about": "x-gateway-force: 1 refreshes a copy even when it is fresh (still limited, shared and under the breaker).",
+  "settings": {
+    "min_refetch_ms": 1
+  },
+  "setup": [
+    {
+      "get": {
+        "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+      },
+      "as": "full"
+    },
+    {
+      "wait_ms": 10
+    }
+  ],
+  "as": "full",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings",
+    "headers": {
+      "x-gateway-force": "1"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "x-data-fetched": "1"
+    },
+    "body_keys": [
+      "path",
+      "raceStatus",
+      "raceStartTime",
+      "_links"
+    ]
+  },
+  "client": {
+    "call": {
+      "maxAgeMs": 0,
+      "force": true,
+      "priority": "on-air"
+    },
+    "expect": {
+      "error": false,
+      "stale": false,
+      "fetched": true,
+      "upstream": "tab"
+    }
+  }
+}

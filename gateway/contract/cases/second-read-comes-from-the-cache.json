@@ -1,0 +1,51 @@
+{
+  "name": "second-read-comes-from-the-cache",
+  "about": "A read within the data's time to live is answered from the gateway's copy: no x-data-fetched, and the copy's age is in x-data-age-ms.",
+  "setup": [
+    {
+      "get": {
+        "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+      },
+      "as": "read"
+    }
+  ],
+  "as": "read",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    },
+    "absent": [
+      "x-data-fetched",
+      "x-data-stale",
+      "x-data-error"
+    ],
+    "body_keys": [
+      "path",
+      "raceStatus",
+      "raceStartTime",
+      "_links"
+    ]
+  },
+  "client": {
+    "call": {
+      "maxAgeMs": 0,
+      "force": false,
+      "priority": ""
+    },
+    "expect": {
+      "error": false,
+      "stale": false,
+      "fetched": false,
+      "upstream": "tab"
+    }
+  }
+}

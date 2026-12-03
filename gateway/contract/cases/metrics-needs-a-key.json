@@ -1,0 +1,17 @@
+{
+  "name": "metrics-needs-a-key",
+  "about": "/metrics (Prometheus text) needs a valid key too.",
+  "as": "wrong",
+  "request": {
+    "path": "/metrics"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "Forbidden"
+    }
+  }
+}

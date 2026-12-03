@@ -1,0 +1,17 @@
+{
+  "name": "unknown-upstream-is-not-found",
+  "about": "The first part of a path names an upstream (tab, ras, ...). One the gateway does not serve is a 404.",
+  "as": "full",
+  "request": {
+    "path": "/nope/x"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "no such upstream"
+    }
+  }
+}

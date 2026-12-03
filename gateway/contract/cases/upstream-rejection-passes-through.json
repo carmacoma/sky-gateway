@@ -1,0 +1,31 @@
+{
+  "name": "upstream-rejection-passes-through",
+  "about": "The upstream's definite answer for a URL (a 401 page, a 400 query) reaches the caller as that code, with an error body, not as a 502.",
+  "setup": [
+    {
+      "upstream_status": 401
+    }
+  ],
+  "as": "full",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings?x=1"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "error_contains": "401"
+  },
+  "client": {
+    "call": {
+      "maxAgeMs": 0,
+      "force": false,
+      "priority": ""
+    },
+    "expect": {
+      "error": true,
+      "rejection": true
+    }
+  }
+}

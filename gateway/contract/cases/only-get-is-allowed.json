@@ -1,0 +1,18 @@
+{
+  "name": "only-get-is-allowed",
+  "about": "The gateway answers GET only. The method is checked before the key.",
+  "as": "full",
+  "request": {
+    "method": "POST",
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+  },
+  "response": {
+    "status": 405,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "GET only"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "reader-may-not-ask-for-a-form",
+  "about": "A read key may ask only for the paths an upstream lists for readers. A race's form is for a full key: for a reader it is not a path served here.",
+  "as": "read",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings/R/RKE/races/1/form"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "not a path served here"
+    }
+  }
+}

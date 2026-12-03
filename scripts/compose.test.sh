@@ -37,6 +37,8 @@ check "every setting the gateway reads is listed in gateway/docker-compose.yml" 
   "want=\$(grep -ohE '\\b(env[A-Za-z]*|os\\.Getenv)\\(\"[A-Z][A-Z_0-9]+\"' \$(ls gateway/*.go | grep -v _test.go) | grep -oE '\"[A-Z_0-9]+\"' | tr -d '\"' | sort -u | grep -vxE 'GATEWAY_ADDR|GATEWAY_DATA_DIR|GATEWAY_KEY'); have=\$(py \"import json;print('\\n'.join(json.load(open('$tmp/gw.json'))['services']['gateway']['environment']))\" | sort -u); missing=\$(comm -23 <(echo \"\$want\") <(echo \"\$have\")); [ -z \"\$missing\" ] || { echo \"    not in the compose file: \$missing\"; false; }"
 check "every service restarts unless stopped" \
   "py \"import json,sys;bad=[n for n,x in json.load(open('$tmp/gw.json'))['services'].items() if x.get('restart')!='unless-stopped'];print(bad) if bad else None;sys.exit(bool(bad))\""
+check "the gateway image carries the HTTP contract, and the folder has a VERSION and a DIGEST" \
+  "grep -q '^COPY contract /app/contract' gateway/Dockerfile && [ -s gateway/contract/VERSION ] && [ -s gateway/contract/DIGEST ]"
 check "the images of the gateway and the simulator carry a health check" \
   "grep -q '^HEALTHCHECK' gateway/Dockerfile && grep -q '^HEALTHCHECK' sim/Dockerfile"
 exit $fail
