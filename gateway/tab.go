@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"net/url"
 	"regexp"
 	"strings"
@@ -49,15 +47,14 @@ func (t *tabUpstream) basePath() string {
 
 // What each kind of TAB data is worth. Variables rather than constants so tests can shrink them.
 var (
-	gwOldDataTTL    = 6 * time.Hour
-	gwDatesTTL      = 5 * time.Minute
-	gwResultedTTL   = 30 * time.Minute
-	gwFarTTL        = 10 * time.Minute
-	gwMidTTL        = 2 * time.Minute
+	gwOldDataTTL = 6 * time.Hour
+	gwDatesTTL   = 5 * time.Minute
+	// gwRaceTTL is how long a copy of a race's detail is kept for a caller that asks for no fresher (design step 7: the same for every race, set without reading
+	// the answer). Until 2026-11 it was read from the race (10 minutes far from the jump, 2 within the hour, 20 seconds within 15 minutes or closed, 30 once paid).
+	// To be tuned from a recorded day (GATEWAY_RECORD, scripts/gateway-record.mjs).
+	gwRaceTTL       = 2 * time.Minute
 	gwNearTTL       = 20 * time.Second
 	gwFormTTL       = 10 * time.Minute // a race's form (.../races/N/form): it changes slowly, so it is kept as long as the graphics server is willing to (formMaxAge)
-	gwFarAfter      = 60 * time.Minute
-	gwMidAfter      = 15 * time.Minute
 	gwDefaultListTL = 20 * time.Second
 	gwNextToGoTTL   = 10 * time.Second // the next-to-go list: a race leaves it when it closes
 )
@@ -86,7 +83,10 @@ func (t *tabUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
 		if old(m[1], now) {
 			return gwOldDataTTL
 		}
-		return raceTTL(body, now)
+		// One time to live for every race, from the question alone (design step 7): the gateway no longer reads a race's status and start to decide. A caller
+		// that needs a race fresher asks (x-max-age-ms): the graphics server does for every race it loads, by its freshness table (server/config/README.md),
+		// and the Tips Portal does before it accepts a tip.
+		return gwRaceTTL
 	}
 	// A race's form is not a race detail (its path goes on past the race number), so it would fall through to the 20 s default below; it is slow data.
 	if m := formPathRe.FindStringSubmatch(path); m != nil {
@@ -118,43 +118,6 @@ func (t *tabUpstream) listingTTLOrDefault() time.Duration {
 func old(date string, now time.Time) bool {
 	d, err := time.Parse("2006-01-02", date)
 	return err == nil && d.Before(now.UTC().AddDate(0, 0, -2))
-}
-
-// raceTTL reads a race's status and start time from its detail. A race hours
-// away barely changes, one about to close changes constantly, and a resulted
-// one is done.
-func raceTTL(body []byte, now time.Time) time.Duration {
-	if body == nil {
-		return gwNearTTL
-	}
-	var r struct {
-		Status  string          `json:"raceStatus"`
-		Start   string          `json:"raceStartTime"`
-		Results json.RawMessage `json:"results"`
-	}
-	if json.Unmarshal(body, &r) != nil {
-		return gwMidTTL
-	}
-	switch strings.ToLower(r.Status) {
-	case "paying", "final", "abandoned":
-		return gwResultedTTL
-	case "closed", "interim":
-		return gwNearTTL
-	}
-	if len(bytes.TrimSpace(r.Results)) > 2 && string(bytes.TrimSpace(r.Results)) != "null" {
-		return gwResultedTTL
-	}
-	start, err := time.Parse(time.RFC3339, r.Start)
-	if err != nil {
-		return gwMidTTL
-	}
-	switch until := start.Sub(now); {
-	case until > gwFarAfter:
-		return gwFarTTL
-	case until > gwMidAfter:
-		return gwMidTTL
-	}
-	return gwNearTTL
 }
 
 var (
