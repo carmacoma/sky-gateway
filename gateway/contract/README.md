@@ -22,6 +22,8 @@ Every request is a `GET` (anything else is a 405). `GET /healthz` needs no key. 
 | `read`                       | the Tips Portal     | only the paths an upstream lists for readers; always background priority; `x-gateway-force` is ignored                                   |
 | `full`                       | the graphics server | any path under the upstream's API with its own query; may set a priority and force a refresh (still shared, limited and under the breaker) |
 
+For TAB, the paths a reader may ask for (covered by cases) are the list of dates, a day's meetings and one race of a day; the rest of TAB's API, a race's form for one, is for a `full` key.
+
 A path is `/<upstream>/<the upstream's own path>` (`/tab/v1/tab-info-service/racing/dates/...`). `GET /gateway/status` and `GET /metrics` (Prometheus text) take any valid key.
 
 | Request header                       | Meaning                                                                                                              |
