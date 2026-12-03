@@ -1,3 +1,3 @@
-module github.com/carmacoma/2026-graphics-system-poc/gateway
+module github.com/carmacoma/sky-gateway/gateway
 
 go 1.27.4

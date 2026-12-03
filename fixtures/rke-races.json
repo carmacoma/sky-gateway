@@ -1,0 +1,1820 @@
+{
+  "races": [
+    {
+      "raceNumber": 1,
+      "raceName": "CATANACH'S JEWELLERS PLATE",
+      "raceClassConditions": "3YO+ MDN",
+      "raceDistance": 1400,
+      "numberOfStarters": 12,
+      "isJackpotRace": false,
+      "hasParimutuel": true,
+      "hasFixedOdds": true,
+      "broadcastChannel": "Sky Racing 1",
+      "broadcastChannels": ["Sky Racing 1"],
+      "willHaveFixedOdds": true,
+      "allIn": false,
+      "cashOutEligibility": "Disabled",
+      "allowBundle": false,
+      "raceStartTime": "2026-10-07T03:20:00.000Z",
+      "raceStatus": "Normal",
+      "results": [],
+      "pools": [
+        {
+          "wageringProduct": "Win",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Place",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quinella",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Exacta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Duet",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Trifecta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "FirstFour",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "RunningDouble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "EarlyQuaddie",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        }
+      ],
+      "skyRacing": {
+        "audio": "https://mediatabs.skyracing.com.au/Audio_Replay/2026/10/20261007RKER01.mp3",
+        "video": "https://mediatabs.skyracing.com.au/Race_Replay/2026/10/20261007RKER01_V.mp4"
+      },
+      "_links": {
+        "self": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/1?jurisdiction=NSW",
+        "selfTemplate": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/1?jurisdiction={jurisdiction}{&fixedOdds,channelType,cashSales,homeState,returnPromo,returnOffers}",
+        "self:all-channels": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/1/all-channels?jurisdiction=NSW",
+        "form": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/1/form?jurisdiction=NSW",
+        "bigBets": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/1/big-bets?jurisdiction=NSW"
+      }
+    },
+    {
+      "raceNumber": 2,
+      "raceName": "ASAHI SUPER DRY HANDICAP",
+      "raceClassConditions": "3-4YO BM64",
+      "raceDistance": 1250,
+      "numberOfStarters": 13,
+      "isJackpotRace": false,
+      "hasParimutuel": true,
+      "hasFixedOdds": true,
+      "broadcastChannel": "Sky Racing 1",
+      "broadcastChannels": ["Sky Racing 1"],
+      "willHaveFixedOdds": true,
+      "allIn": false,
+      "cashOutEligibility": "Disabled",
+      "allowBundle": false,
+      "raceStartTime": "2026-10-07T03:55:00.000Z",
+      "raceStatus": "Normal",
+      "results": [],
+      "pools": [
+        {
+          "wageringProduct": "Win",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Place",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quinella",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Exacta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Duet",
+          "legNumber": 1,
+          "poolStatusCode": "Closed",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Trifecta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "FirstFour",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "RunningDouble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "EarlyQuaddie",
+          "legNumber": 2,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Big6",
+          "name": "SR",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 5,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 6,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        }
+      ],
+      "skyRacing": {
+        "audio": "https://mediatabs.skyracing.com.au/Audio_Replay/2026/10/20261007RKER02.mp3",
+        "video": "https://mediatabs.skyracing.com.au/Race_Replay/2026/10/20261007RKER02_V.mp4"
+      },
+      "_links": {
+        "self": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/2?jurisdiction=NSW",
+        "selfTemplate": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/2?jurisdiction={jurisdiction}{&fixedOdds,channelType,cashSales,homeState,returnPromo,returnOffers}",
+        "self:all-channels": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/2/all-channels?jurisdiction=NSW",
+        "form": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/2/form?jurisdiction=NSW",
+        "bigBets": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/2/big-bets?jurisdiction=NSW"
+      }
+    },
+    {
+      "raceNumber": 3,
+      "raceName": "MYRACEHORSE HANDICAP",
+      "raceClassConditions": "3YO+ BM78 FM",
+      "raceDistance": 1400,
+      "numberOfStarters": 9,
+      "isJackpotRace": false,
+      "hasParimutuel": true,
+      "hasFixedOdds": true,
+      "broadcastChannel": "Sky Racing 1",
+      "broadcastChannels": ["Sky Racing 1"],
+      "willHaveFixedOdds": true,
+      "allIn": false,
+      "cashOutEligibility": "Disabled",
+      "allowBundle": false,
+      "raceStartTime": "2026-10-07T04:30:00.000Z",
+      "raceStatus": "Normal",
+      "results": [],
+      "pools": [
+        {
+          "wageringProduct": "Win",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Place",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quinella",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Exacta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Duet",
+          "legNumber": 1,
+          "poolStatusCode": "Closed",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Trifecta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "FirstFour",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "RunningDouble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "EarlyQuaddie",
+          "legNumber": 3,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Big6",
+          "name": "SR",
+          "legNumber": 2,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 5,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 6,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        }
+      ],
+      "skyRacing": {
+        "audio": "https://mediatabs.skyracing.com.au/Audio_Replay/2026/10/20261007RKER03.mp3",
+        "video": "https://mediatabs.skyracing.com.au/Race_Replay/2026/10/20261007RKER03_V.mp4"
+      },
+      "_links": {
+        "self": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/3?jurisdiction=NSW",
+        "selfTemplate": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/3?jurisdiction={jurisdiction}{&fixedOdds,channelType,cashSales,homeState,returnPromo,returnOffers}",
+        "self:all-channels": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/3/all-channels?jurisdiction=NSW",
+        "form": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/3/form?jurisdiction=NSW",
+        "bigBets": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/3/big-bets?jurisdiction=NSW"
+      }
+    },
+    {
+      "raceNumber": 4,
+      "raceName": "HYLAND RACE COLOURS HANDICAP",
+      "raceClassConditions": "5YO+ BM72",
+      "raceDistance": 1800,
+      "numberOfStarters": 10,
+      "isJackpotRace": false,
+      "hasParimutuel": true,
+      "hasFixedOdds": true,
+      "broadcastChannel": "Sky Racing 1",
+      "broadcastChannels": ["Sky Racing 1"],
+      "willHaveFixedOdds": true,
+      "allIn": false,
+      "cashOutEligibility": "Disabled",
+      "allowBundle": false,
+      "raceStartTime": "2026-10-07T05:05:00.000Z",
+      "raceStatus": "Normal",
+      "results": [],
+      "pools": [
+        {
+          "wageringProduct": "Win",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Place",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quinella",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Exacta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Duet",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Trifecta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "FirstFour",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "RunningDouble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quaddie",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "EarlyQuaddie",
+          "legNumber": 4,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 1,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:20:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Big6",
+          "name": "SR",
+          "legNumber": 3,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 5,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 6,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        }
+      ],
+      "skyRacing": {
+        "audio": "https://mediatabs.skyracing.com.au/Audio_Replay/2026/10/20261007RKER04.mp3",
+        "video": "https://mediatabs.skyracing.com.au/Race_Replay/2026/10/20261007RKER04_V.mp4"
+      },
+      "_links": {
+        "self": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/4?jurisdiction=NSW",
+        "selfTemplate": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/4?jurisdiction={jurisdiction}{&fixedOdds,channelType,cashSales,homeState,returnPromo,returnOffers}",
+        "self:all-channels": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/4/all-channels?jurisdiction=NSW",
+        "form": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/4/form?jurisdiction=NSW",
+        "bigBets": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/4/big-bets?jurisdiction=NSW"
+      }
+    },
+    {
+      "raceNumber": 5,
+      "raceName": "RANVET HANDICAP",
+      "raceClassConditions": "5YO+ BM78",
+      "raceDistance": 1250,
+      "numberOfStarters": 10,
+      "isJackpotRace": false,
+      "hasParimutuel": true,
+      "hasFixedOdds": true,
+      "broadcastChannel": "Sky Racing 1",
+      "broadcastChannels": ["Sky Racing 1"],
+      "willHaveFixedOdds": true,
+      "allIn": false,
+      "cashOutEligibility": "Disabled",
+      "allowBundle": false,
+      "raceStartTime": "2026-10-07T05:40:00.000Z",
+      "raceStatus": "Normal",
+      "results": [],
+      "pools": [
+        {
+          "wageringProduct": "Win",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Place",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quinella",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Exacta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Duet",
+          "legNumber": 1,
+          "poolStatusCode": "Closed",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Trifecta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "FirstFour",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "RunningDouble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "DailyDouble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quaddie",
+          "legNumber": 2,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Big6",
+          "name": "SR",
+          "legNumber": 4,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 5,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 6,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Treble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        }
+      ],
+      "skyRacing": {
+        "audio": "https://mediatabs.skyracing.com.au/Audio_Replay/2026/10/20261007RKER05.mp3",
+        "video": "https://mediatabs.skyracing.com.au/Race_Replay/2026/10/20261007RKER05_V.mp4"
+      },
+      "_links": {
+        "self": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/5?jurisdiction=NSW",
+        "selfTemplate": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/5?jurisdiction={jurisdiction}{&fixedOdds,channelType,cashSales,homeState,returnPromo,returnOffers}",
+        "self:all-channels": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/5/all-channels?jurisdiction=NSW",
+        "form": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/5/form?jurisdiction=NSW",
+        "bigBets": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/5/big-bets?jurisdiction=NSW"
+      }
+    },
+    {
+      "raceNumber": 6,
+      "raceName": "EXCEEDANCE @ VINERY STUD HANDICAP",
+      "raceClassConditions": "3YO+ BM78 CG",
+      "raceDistance": 1400,
+      "numberOfStarters": 9,
+      "isJackpotRace": false,
+      "hasParimutuel": true,
+      "hasFixedOdds": true,
+      "broadcastChannel": "Sky Racing 1",
+      "broadcastChannels": ["Sky Racing 1"],
+      "willHaveFixedOdds": true,
+      "allIn": false,
+      "cashOutEligibility": "Disabled",
+      "allowBundle": false,
+      "raceStartTime": "2026-10-07T06:15:00.000Z",
+      "raceStatus": "Normal",
+      "results": [],
+      "pools": [
+        {
+          "wageringProduct": "Win",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Place",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quinella",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Exacta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Duet",
+          "legNumber": 1,
+          "poolStatusCode": "Closed",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Trifecta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "FirstFour",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "RunningDouble",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quaddie",
+          "legNumber": 3,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Big6",
+          "name": "SR",
+          "legNumber": 5,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 5,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 6,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Treble",
+          "legNumber": 2,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        }
+      ],
+      "skyRacing": {
+        "audio": "https://mediatabs.skyracing.com.au/Audio_Replay/2026/10/20261007RKER06.mp3",
+        "video": "https://mediatabs.skyracing.com.au/Race_Replay/2026/10/20261007RKER06_V.mp4"
+      },
+      "_links": {
+        "self": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/6?jurisdiction=NSW",
+        "selfTemplate": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/6?jurisdiction={jurisdiction}{&fixedOdds,channelType,cashSales,homeState,returnPromo,returnOffers}",
+        "self:all-channels": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/6/all-channels?jurisdiction=NSW",
+        "form": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/6/form?jurisdiction=NSW",
+        "bigBets": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/6/big-bets?jurisdiction=NSW"
+      }
+    },
+    {
+      "raceNumber": 7,
+      "raceName": "TAB HANDICAP",
+      "raceClassConditions": "3YO+ BM72 FM",
+      "raceDistance": 1250,
+      "numberOfStarters": 12,
+      "isJackpotRace": false,
+      "hasParimutuel": true,
+      "hasFixedOdds": true,
+      "broadcastChannel": "Sky Racing 1",
+      "broadcastChannels": ["Sky Racing 1"],
+      "willHaveFixedOdds": true,
+      "allIn": false,
+      "cashOutEligibility": "Disabled",
+      "allowBundle": false,
+      "raceStartTime": "2026-10-07T06:50:00.000Z",
+      "raceStatus": "Normal",
+      "results": [],
+      "pools": [
+        {
+          "wageringProduct": "Win",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Place",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quinella",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Exacta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Duet",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Trifecta",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "FirstFour",
+          "legNumber": 1,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "DailyDouble",
+          "legNumber": 2,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Quaddie",
+          "legNumber": 4,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Enabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Big6",
+          "name": "SR",
+          "legNumber": 6,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 2,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T03:55:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 3,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T04:30:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 4,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:05:00.000Z"
+            },
+            {
+              "legNumber": 4,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 5,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 6,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        },
+        {
+          "wageringProduct": "Treble",
+          "legNumber": 3,
+          "poolStatusCode": "Open",
+          "cashOutEligibility": "Disabled",
+          "legs": [
+            {
+              "legNumber": 1,
+              "raceNumber": 5,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T05:40:00.000Z"
+            },
+            {
+              "legNumber": 2,
+              "raceNumber": 6,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:15:00.000Z"
+            },
+            {
+              "legNumber": 3,
+              "raceNumber": 7,
+              "venueMnemonic": "RKE",
+              "raceType": "R",
+              "startTime": "2026-10-07T06:50:00.000Z"
+            }
+          ]
+        }
+      ],
+      "skyRacing": {
+        "audio": "https://mediatabs.skyracing.com.au/Audio_Replay/2026/10/20261007RKER07.mp3",
+        "video": "https://mediatabs.skyracing.com.au/Race_Replay/2026/10/20261007RKER07_V.mp4"
+      },
+      "_links": {
+        "self": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/7?jurisdiction=NSW",
+        "selfTemplate": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/7?jurisdiction={jurisdiction}{&fixedOdds,channelType,cashSales,homeState,returnPromo,returnOffers}",
+        "self:all-channels": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/7/all-channels?jurisdiction=NSW",
+        "form": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/7/form?jurisdiction=NSW",
+        "bigBets": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings/R/RKE/races/7/big-bets?jurisdiction=NSW"
+      }
+    }
+  ]
+}

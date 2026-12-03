@@ -37,7 +37,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/carmacoma/2026-graphics-system-poc/server/recording"
+	"github.com/carmacoma/sky-gateway/fakeapi/recording"
 )
 
 const (

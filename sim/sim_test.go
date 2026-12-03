@@ -411,7 +411,7 @@ func TestResolveDataPutsTheRootInFrontOfRelativeNames(t *testing.T) {
 		{"live", "/fixtures", "/fixtures/live"},
 		{"a.jsonl.gz,b.jsonl.gz", "/fixtures", "/fixtures/a.jsonl.gz,/fixtures/b.jsonl.gz"},
 		{"a.jsonl.gz, /elsewhere/b.jsonl.gz", "/fixtures", "/fixtures/a.jsonl.gz,/elsewhere/b.jsonl.gz"},
-		{"../server/fixtures/live", "", "../server/fixtures/live"},
+		{"../fixtures/live", "", "../fixtures/live"},
 	} {
 		if got := resolveData(c.spec, c.root); got != c.want {
 			t.Errorf("resolveData(%q, %q) = %q, want %q", c.spec, c.root, got, c.want)

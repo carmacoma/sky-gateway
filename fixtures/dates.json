@@ -1,0 +1,42 @@
+{
+  "dates": [
+    {
+      "meetingDate": "2026-10-07",
+      "dateName": "today",
+      "_links": {
+        "meetings": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-07/meetings?jurisdiction=NSW"
+      }
+    },
+    {
+      "meetingDate": "2026-10-08",
+      "dateName": "tomorrow",
+      "_links": {
+        "meetings": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-08/meetings?jurisdiction=NSW"
+      }
+    },
+    {
+      "meetingDate": "2026-10-09",
+      "_links": {
+        "meetings": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-09/meetings?jurisdiction=NSW"
+      }
+    },
+    {
+      "meetingDate": "2026-10-10",
+      "_links": {
+        "meetings": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-10/meetings?jurisdiction=NSW"
+      }
+    },
+    {
+      "meetingDate": "2026-10-11",
+      "_links": {
+        "meetings": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/2026-10-11/meetings?jurisdiction=NSW"
+      }
+    },
+    {
+      "dateName": "futures",
+      "_links": {
+        "meetings": "https://api.beta.tab.com.au/v1/tab-info-service/racing/dates/futures/meetings?jurisdiction=NSW"
+      }
+    }
+  ]
+}
