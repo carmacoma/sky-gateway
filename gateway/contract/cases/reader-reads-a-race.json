@@ -1,0 +1,22 @@
+{
+  "name": "reader-reads-a-race",
+  "about": "A reader may read one race of today (the Tips Portal's race detail). The answer carries the same provenance headers as any other.",
+  "as": "read",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings/G/WENT/races/1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    },
+    "body_keys": [
+      "path"
+    ]
+  }
+}

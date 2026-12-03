@@ -1,0 +1,22 @@
+{
+  "name": "reader-reads-the-dates-list",
+  "about": "A reader may read the list of dates TAB has a card for (the Tips Portal's days). The answer carries the same provenance headers as any other.",
+  "as": "read",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    },
+    "body_keys": [
+      "path"
+    ]
+  }
+}
