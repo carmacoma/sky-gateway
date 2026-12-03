@@ -1,6 +1,6 @@
 # sky-gateway
 
-The one place the Sky racing systems call outside APIs from. The graphics server (`carmacoma/2026-graphics-system-poc`) and the Tips Portal (`carmacoma/tips-portal`) ask the gateway for an API's data instead of calling the API themselves; the gateway caches, shares, rate limits, backs off and says in headers where each answer came from. It was extracted from the graphics repository on 2026-12-03 with its history (`git blame` still works); the plan and its reasons are in `docs/SKY-GATEWAY-SPLIT.md` in that repository (on branch `claude/sky-gateway-plan` until it is merged).
+The one place the Sky racing systems call outside APIs from. The graphics server (`carmacoma/2026-graphics-system-poc`) and the Tips Portal (`carmacoma/tips-portal`) ask the gateway for an API's data instead of calling the API themselves; the gateway caches, shares, rate limits, backs off and says in headers where each answer came from. It was extracted from the graphics repository on 2026-12-03 with its history (`git blame` still works); the plan and its reasons are in `docs/SKY-GATEWAY-SPLIT.md` in that repository.
 
 | Folder | What | Image |
 | --- | --- | --- |
