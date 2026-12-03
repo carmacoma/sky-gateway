@@ -1,6 +1,6 @@
 # sim: stand-ins for the outside APIs
 
-One small server (own Go module, standard library only) that answers like the APIs we depend on when they cannot be reached, at their **real paths**, so a caller changes only its base address. Design and reasons: [docs/data-sources.md](../docs/data-sources.md).
+One small server (own Go module, standard library only) that answers like the APIs we depend on when they cannot be reached, at their **real paths**, so a caller changes only its base address. Design and reasons: [docs/data-sources.md](https://github.com/carmacoma/2026-graphics-system-poc/blob/main/docs/data-sources.md).
 
 | Fake | Served at | A caller sets | State |
 | --- | --- | --- | --- |
