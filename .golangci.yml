@@ -1,0 +1,23 @@
+# golangci-lint (v2) for every Go module in the repo: gateway/, sim/ and fakeapi/ each find this file by looking up from where they are run.
+# Run from a module: `golangci-lint run ./...`. CI runs it for each module (.github/workflows/ci.yml); the version is pinned there.
+version: '2'
+
+linters:
+  # The standard set: errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  settings:
+    errcheck:
+      exclude-functions:
+        # Writing an HTTP response body: once the status line is sent, a failed write (the client went away) leaves a handler nothing it can do.
+        - (net/http.ResponseWriter).Write
+  exclusions:
+    # std-error-handling: the errors Go code conventionally does not check (Close on a reader or in a defer, fmt.Fprint to a response, os.Remove of a temporary
+    # file, ...). common-false-positives: the usual false alarms of these linters.
+    presets:
+      - std-error-handling
+      - common-false-positives
+
+formatters:
+  # The Go code is gofmt-clean; this keeps it so.
+  enable:
+    - gofmt

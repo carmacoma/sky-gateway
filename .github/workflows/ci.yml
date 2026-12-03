@@ -1,0 +1,91 @@
+# CI for sky-gateway: the checks that need no outside API, on every pull request and on main; then, on main and on a version tag, the images are published to the GitHub
+# container registry (ghcr.io). Modelled on the graphics repository's CI (the same action versions and the same pinned linter).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [gateway, sim, fakeapi]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.*
+      - run: go vet ./...
+      - run: go test -race ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: ${{ matrix.module }}
+
+  compose:
+    name: Compose file
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Renders gateway/docker-compose.yml and checks it (scripts/compose.test.sh); starts nothing.
+      - run: scripts/compose.test.sh
+
+  docker:
+    name: Docker (build the images, start them)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Builds the gateway, fakeapi and sim images, starts them and checks each answers (scripts/docker-smoke.sh). No outside API is called.
+      - run: scripts/docker-smoke.sh
+
+  # Only on main and on a version tag, and only once everything above has passed. Each image is tagged with the commit (sha-<7 characters>); a tag vX.Y.Z also gives X.Y.Z.
+  # There is no `latest`: the graphics repository and the Tips Portal pin an exact tag, on purpose, in a pull request. The workflow's own token pushes, so nothing is stored.
+  publish:
+    name: Publish the images (ghcr.io)
+    needs: [go, compose, docker]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push the three images
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          tags=("sha-${SHA:0:7}")
+          if [ "$REF_TYPE" = tag ]; then tags+=("${REF_NAME#v}"); fi
+          for img in gateway sim fakeapi; do
+            repo="ghcr.io/$owner/sky-gateway/$img"
+            args=(); for t in "${tags[@]}"; do args+=(-t "$repo:$t"); done
+            docker build "${args[@]}" "$img"
+            for t in "${tags[@]}"; do docker push "$repo:$t"; done
+            echo "pushed $repo: ${tags[*]}"
+          done
