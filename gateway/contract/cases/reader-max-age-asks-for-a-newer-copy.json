@@ -1,0 +1,46 @@
+{
+  "name": "reader-max-age-asks-for-a-newer-copy",
+  "about": "A reader may ask for a copy no older than N ms (the Tips Portal does, to check a race is still open): the gateway fetches when its copy is older, so the answer says x-data-fetched: 1.",
+  "settings": {
+    "min_refetch_ms": 1
+  },
+  "setup": [
+    {
+      "get": {
+        "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+      },
+      "as": "read"
+    },
+    {
+      "wait_ms": 30
+    }
+  ],
+  "as": "read",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings",
+    "headers": {
+      "x-max-age-ms": "5"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "x-data-fetched": "1"
+    },
+    "absent": [
+      "x-data-stale"
+    ],
+    "body_keys": [
+      "path",
+      "raceStatus",
+      "raceStartTime",
+      "_links"
+    ]
+  }
+}
