@@ -1,0 +1,19 @@
+# Mounts this repository's fixtures/ folder over the checked-in fixtures baked into the sim and fakeapi images, so they replay a recording (fixtures/live, which git ignores)
+# or a TAB crawl you put there (SIM_DATA_NAME=<file>), read-only:
+#   docker compose -f gateway/docker-compose.yml -f gateway/docker-compose.recording.yml --profile sim up -d
+# Without it the two serve only the fixtures baked into their images (a real Randwick race 1, the day's meetings, made-up fields elsewhere).
+services:
+  fakeapi:
+    volumes:
+      - type: bind
+        source: ../fixtures
+        target: /app/fixtures
+        read_only: true
+        bind: { create_host_path: false }
+  sim:
+    volumes:
+      - type: bind
+        source: ../fixtures
+        target: /fixtures
+        read_only: true
+        bind: { create_host_path: false }

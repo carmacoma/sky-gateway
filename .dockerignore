@@ -1,0 +1,4 @@
+.git
+.github
+fixtures/live
+**/*_test.go

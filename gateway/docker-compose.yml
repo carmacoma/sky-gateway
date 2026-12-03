@@ -107,37 +107,36 @@ services:
     volumes:
       - gateway-data:/data
 
-  # A stand-in for the TAB API that replays the recording the server makes in live mode
-  # (fixtures/live), for testing without the internet. Not started by default:
+  # A stand-in for the TAB API, for testing without the internet. It serves the checked-in fixtures baked into its image; to replay a recording (fixtures/live) or a crawl instead,
+  # add gateway/docker-compose.recording.yml, which mounts your fixtures folder over them. Not started by default:
   #   TAB_URL=http://fakeapi:8090/v1/tab-info-service/racing/dates/ docker compose -f gateway/docker-compose.yml --profile fake up --build -d
   # (from the repository's folder; the graphics server, started from the root file with FIXTURE_FILE= empty, then asks this gateway for it)
   fakeapi:
     profiles: ['fake']
-    build: ../fakeapi
+    # The build context is the repository root: the checked-in fixtures are baked into the image.
+    build:
+      context: ..
+      dockerfile: fakeapi/Dockerfile
     restart: unless-stopped
     environment:
       FAKE_DATA: /app/fixtures/live
       FAKE_FIXTURES: /app/fixtures
       FAKE_PUBLIC_BASE: http://fakeapi:8090
     ports: ['8090:8090']
-    volumes:
-      - type: bind
-        source: ../fixtures
-        target: /app/fixtures
-        read_only: true
-        bind: { create_host_path: false }
 
   # The simulator (sim/): stands in for TAB and Sky's tips feed at their real paths, with a clock, failure switches and a scripted timeline under
   # /__sim/ (see sim/README.md). Not started by default. It is the gateway's upstream, so it runs in the gateway's file. To run the whole system against it (no internet needed):
   #   TAB_URL=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL='http://sim:8095/ott-tips?limit=5000' \
   #     docker compose -f gateway/docker-compose.yml --profile sim up --build -d
   # and start the rest from the root file with FIXTURE_FILE= (empty)
-  # It replays fixtures/live (the recording the server makes in live mode) or, with SIM_DATA_NAME=<file in fixtures>, a TAB crawl, or
+  # It serves the checked-in fixtures baked into its image. With gateway/docker-compose.recording.yml (your fixtures folder mounted over them) it replays fixtures/live (a recording) or, with SIM_DATA_NAME=<file in fixtures>, a TAB crawl, or
   # several crawls of one day, separated by commas and the latest last (SIM_DATA_NAME=a.jsonl.gz,b.jsonl.gz), which give the tote and place prices more
   # points to replay and the days after (see sim/README.md).
   sim:
     profiles: ['sim']
-    build: ../sim
+    build:
+      context: ..
+      dockerfile: sim/Dockerfile
     restart: unless-stopped
     environment:
       SIM_DATA: ${SIM_DATA_NAME:-live}
@@ -146,12 +145,6 @@ services:
       SIM_TIPS_MEETINGS: ${SIM_TIPS_MEETINGS:-6}
       SIM_REPLAY: ${SIM_REPLAY:-true}
     ports: ['8095:8095']
-    volumes:
-      - type: bind
-        source: ../fixtures
-        target: /fixtures
-        read_only: true
-        bind: { create_host_path: false }
 
 volumes:
   gateway-data:
