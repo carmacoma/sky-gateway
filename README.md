@@ -50,6 +50,10 @@ Every merge to `main` publishes the three images to the GitHub container registr
 
 `gateway/contract/` is the gateway's promise to its callers: one request and the response it must get, for each case. The gateway tests itself against it; each caller keeps a pinned copy and tests its own client against it, and its CI compares the copy with `/app/contract` of the image it runs. Changing a case is a deliberate act: see [`gateway/contract/README.md`](gateway/contract/README.md) for `VERSION` and `DIGEST`.
 
+## Design documents
+
+[`docs/`](docs/README.md): [EGRESS-GATEWAY.md](docs/EGRESS-GATEWAY.md) (priorities, budgets, upstreams that push, where overlap is merged) and [data-sources.md](docs/data-sources.md) (combining sources, and why the simulator). Each outside API's own documentation (DigiAPI, RAS, BetMakers, ...) is in `carmacoma/apiCollection`.
+
 ## Still in the graphics repository
 
-The design documents have not moved: [EGRESS-GATEWAY.md](https://github.com/carmacoma/2026-graphics-system-poc/blob/main/docs/EGRESS-GATEWAY.md) (priorities, budgets, upstreams that push), [DIGIAPI.md](https://github.com/carmacoma/2026-graphics-system-poc/blob/main/docs/DIGIAPI.md), [RAS.md](https://github.com/carmacoma/2026-graphics-system-poc/blob/main/docs/RAS.md) and [data-sources.md](https://github.com/carmacoma/2026-graphics-system-poc/blob/main/docs/data-sources.md). The graphics server's recorder still writes its own recordings; moving recording into the gateway is stage 2 of the plan.
+The graphics server's recorder still writes its own recordings; moving recording into the gateway is stage 2 of the plan.

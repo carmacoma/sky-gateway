@@ -1,6 +1,6 @@
 # sky-gateway
 
-The gateway and its stand-ins for the Sky racing systems. Owner: Brendan (GitHub carmacoma). Read `README.md` for the layout and how to run it, `gateway/README.md` for the settings and what each upstream serves, and `gateway/contract/README.md` before you change any status, header or error the gateway sends. The split from the graphics repository (why, the steps, what is still to do) is `docs/SKY-GATEWAY-SPLIT.md` in `carmacoma/2026-graphics-system-poc` (on branch `claude/sky-gateway-plan` until it is merged); the design documents (`docs/EGRESS-GATEWAY.md`, `DIGIAPI.md`, `RAS.md`, `data-sources.md`) are there too until they are moved.
+The gateway and its stand-ins for the Sky racing systems. Owner: Brendan (GitHub carmacoma). Read `README.md` for the layout and how to run it, `gateway/README.md` for the settings and what each upstream serves, and `gateway/contract/README.md` before you change any status, header or error the gateway sends. The split from the graphics repository (why, the steps, what is still to do) is `docs/SKY-GATEWAY-SPLIT.md` in `carmacoma/2026-graphics-system-poc` (on branch `claude/sky-gateway-plan` until it is merged); the gateway's design documents are in `docs/` here (`EGRESS-GATEWAY.md`, `data-sources.md`, moved 2026-12-03), and each outside API's own documentation is in `carmacoma/apiCollection` (`apis/<name>/`), where new findings about an API go.
 
 ## Shape of it
 
@@ -24,5 +24,5 @@ The gateway and its stand-ins for the Sky racing systems. Owner: Brendan (GitHub
 ## Open
 
 - A recording switch for the gateway that replaces the graphics server's own recorder (stage 2 of the plan), and the removal of `gateway/`, `sim/` and `server/fakeapi/` from the graphics repository (step 5).
-- The Tips Portal's half of the contract (step 6), and moving the design documents here.
+- The Tips Portal's half of the contract (step 6).
 - An upstream that pushes (a WebSocket feed, an MQTT broker) is designed but not built: the paths `/<name>/state/<key>` and `/<name>/stream` are reserved (`gateway/contract/README.md`) and the design is `docs/EGRESS-GATEWAY.md`, "APIs that push: streams".
