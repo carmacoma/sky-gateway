@@ -1,0 +1,37 @@
+{
+  "name": "full-key-reads-a-form",
+  "about": "A full key may ask for any path under the upstream's API.",
+  "as": "full",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings/R/RKE/races/1/form"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    },
+    "body_keys": [
+      "path",
+      "raceStatus",
+      "raceStartTime",
+      "_links"
+    ]
+  },
+  "client": {
+    "call": {
+      "maxAgeMs": 0,
+      "force": false,
+      "priority": ""
+    },
+    "expect": {
+      "error": false,
+      "stale": false,
+      "upstream": "tab"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "upstream-failure-with-no-copy-is-bad-gateway",
+  "about": "When the upstream fails and the gateway holds no copy, the answer is 502 with an error body.",
+  "setup": [
+    {
+      "upstream_status": 500
+    }
+  ],
+  "as": "full",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings?x=2"
+  },
+  "response": {
+    "status": 502,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "error_contains": "500"
+  },
+  "client": {
+    "call": {
+      "maxAgeMs": 0,
+      "force": false,
+      "priority": ""
+    },
+    "expect": {
+      "error": true,
+      "rejection": false
+    }
+  }
+}

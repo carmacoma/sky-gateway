@@ -1,0 +1,59 @@
+{
+  "name": "max-age-asks-for-a-newer-copy",
+  "about": "x-max-age-ms: N waits for a copy no older than N ms (never more often than the gateway's minimum gap), so an older copy is fetched again.",
+  "settings": {
+    "min_refetch_ms": 1
+  },
+  "setup": [
+    {
+      "get": {
+        "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+      },
+      "as": "full"
+    },
+    {
+      "wait_ms": 30
+    }
+  ],
+  "as": "full",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings",
+    "headers": {
+      "x-max-age-ms": "5"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "x-data-fetched": "1"
+    },
+    "absent": [
+      "x-data-stale"
+    ],
+    "body_keys": [
+      "path",
+      "raceStatus",
+      "raceStartTime",
+      "_links"
+    ]
+  },
+  "client": {
+    "call": {
+      "maxAgeMs": 5,
+      "force": false,
+      "priority": ""
+    },
+    "expect": {
+      "error": false,
+      "stale": false,
+      "fetched": true,
+      "upstream": "tab"
+    }
+  }
+}

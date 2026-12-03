@@ -10,6 +10,8 @@ WORKDIR /app
 # CA certificates for HTTPS calls to the upstream APIs.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/gateway /app/gateway
+# The HTTP contract (contract/README.md): carried in the image so a consumer's pinned copy can be checked against the image it runs.
+COPY contract /app/contract
 # The cache lives in /data, which a volume keeps between runs. Not run as root.
 RUN mkdir /data && chown 65534:65534 /data
 ENV GATEWAY_DATA_DIR=/data GATEWAY_ADDR=:8081

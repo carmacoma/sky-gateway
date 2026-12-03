@@ -1,0 +1,20 @@
+{
+  "name": "cache-only-says-not-collected",
+  "about": "In cache-only mode (the gateway never calls an upstream) a path it holds nothing for is a 404 saying not collected.",
+  "settings": {
+    "cache_only": true
+  },
+  "as": "full",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "not collected"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "status-lists-each-upstream",
+  "about": "/gateway/status (with any valid key) says what each upstream's engine has done. The keys below are always there; others (pausedUntil, pauseReason, queued, budgetPerHour, budgetLeft) appear when they apply.",
+  "setup": [
+    {
+      "get": {
+        "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+      },
+      "as": "read"
+    }
+  ],
+  "as": "read",
+  "request": {
+    "path": "/gateway/status"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body_keys": [
+      "tab"
+    ]
+  }
+}

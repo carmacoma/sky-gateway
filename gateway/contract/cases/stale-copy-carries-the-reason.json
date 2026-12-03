@@ -1,0 +1,63 @@
+{
+  "name": "stale-copy-carries-the-reason",
+  "about": "When a refresh is wanted and the upstream cannot answer, the last copy is served: 200, x-data-stale: 1, and the reason on one line in x-data-error.",
+  "settings": {
+    "listing_ttl_ms": 20
+  },
+  "setup": [
+    {
+      "get": {
+        "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings",
+        "headers": {
+          "x-gateway-fresh": "ttl"
+        }
+      },
+      "as": "full"
+    },
+    {
+      "upstream_status": 503
+    },
+    {
+      "wait_ms": 40
+    }
+  ],
+  "as": "full",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings",
+    "headers": {
+      "x-gateway-fresh": "ttl"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "x-data-stale": "1",
+      "x-data-error": "<contains:503>"
+    },
+    "body_keys": [
+      "path",
+      "raceStatus",
+      "raceStartTime",
+      "_links"
+    ]
+  },
+  "client": {
+    "call": {
+      "maxAgeMs": 0,
+      "force": false,
+      "priority": "",
+      "fresh": true
+    },
+    "expect": {
+      "error": false,
+      "stale": true,
+      "upstream": "tab"
+    }
+  }
+}

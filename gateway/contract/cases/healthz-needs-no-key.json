@@ -1,0 +1,12 @@
+{
+  "name": "healthz-needs-no-key",
+  "about": "The health check answers ok to anyone, with no key.",
+  "as": "nobody",
+  "request": {
+    "path": "/healthz"
+  },
+  "response": {
+    "status": 200,
+    "text": "ok"
+  }
+}

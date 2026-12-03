@@ -1,0 +1,30 @@
+{
+  "name": "first-read-fetches-from-the-upstream",
+  "about": "The first read of a path makes the upstream call, so the answer says x-data-fetched: 1 and is not stale. A reader may read what an upstream lists for readers (a day's meetings).",
+  "as": "read",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "x-data-upstream": "tab",
+      "x-data-origin": "<any>",
+      "x-data-at": "<rfc3339>",
+      "x-data-age-ms": "<int>",
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "x-data-fetched": "1"
+    },
+    "absent": [
+      "x-data-stale",
+      "x-data-error"
+    ],
+    "body_keys": [
+      "path",
+      "raceStatus",
+      "raceStartTime",
+      "_links"
+    ]
+  }
+}

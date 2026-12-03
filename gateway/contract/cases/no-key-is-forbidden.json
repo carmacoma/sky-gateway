@@ -1,0 +1,17 @@
+{
+  "name": "no-key-is-forbidden",
+  "about": "Every other path needs a key. With none, the answer is 403 and says Forbidden.",
+  "as": "nobody",
+  "request": {
+    "path": "/tab/v1/tab-info-service/racing/dates/{today}/meetings"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "Forbidden"
+    }
+  }
+}
