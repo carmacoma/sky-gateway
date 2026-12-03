@@ -19,8 +19,12 @@ check "it holds the gateway and its stand-in upstreams, fakeapi and sim, which r
   "py \"import json,sys;s=json.load(open('$tmp/gw.json'))['services'];sys.exit(sorted(s)!=['fakeapi','gateway','sim'])\""
 check "the gateway publishes 8081 and keeps its cache in its own volume" \
   "py \"import json,sys;d=json.load(open('$tmp/gw.json'));g=d['services']['gateway'];sys.exit(not(any(p['published']=='8081' for p in g['ports']) and any(v['source']=='gateway-data' for v in g['volumes']) and 'gateway-data' in d['volumes']))\""
-check "its build and bind paths follow the file's own folder (gateway/, ../fakeapi, ../sim, ../fixtures)" \
-  "py \"import json,sys,os;d=json.load(open('$tmp/gw.json'));s=d['services'];root=os.getcwd();ok=s['gateway']['build']['context']==root+'/gateway' and s['fakeapi']['build']['context']==root+'/fakeapi' and s['sim']['build']['context']==root+'/sim' and all(v['source']==root+'/fixtures' for n in ('fakeapi','sim') for v in s[n]['volumes']);sys.exit(not ok)\""
+check "its build paths follow the file's own folder (gateway/, and the repository root for fakeapi and sim, whose images bake in fixtures/), and fakeapi and sim mount nothing: their data is in the image" \
+  "py \"import json,sys,os;d=json.load(open('$tmp/gw.json'));s=d['services'];root=os.getcwd();ok=s['gateway']['build']['context']==root+'/gateway' and all(s[n]['build']['context']==root and s[n]['build']['dockerfile']==n+'/Dockerfile' and not s[n].get('volumes') for n in ('fakeapi','sim'));sys.exit(not ok)\""
+check "the recording overlay mounts fixtures/ read-only over the baked ones in fakeapi (/app/fixtures) and sim (/fixtures)" \
+  "docker compose -f gateway/docker-compose.yml -f gateway/docker-compose.recording.yml --profile fake --profile sim config --format json | py \"import json,sys,os;s=json.load(sys.stdin)['services'];root=os.getcwd();m=lambda n:[(v['source'],v['target'],v.get('read_only')) for v in s[n]['volumes']];sys.exit(not(m('fakeapi')==[(root+'/fixtures','/app/fixtures',True)] and m('sim')==[(root+'/fixtures','/fixtures',True)]))\"" 
+check "the images of fakeapi and sim copy fixtures/ in (and the .dockerignore keeps the local recording, fixtures/live, out)" \
+  "grep -q '^COPY fixtures /app/fixtures' fakeapi/Dockerfile && grep -q '^COPY fixtures /fixtures' sim/Dockerfile && grep -qx 'fixtures/live' .dockerignore"
 check "its development keys are the defaults, and TAB's address is left to the gateway's own default" \
   "py \"import json,sys;e=json.load(open('$tmp/gw.json'))['services']['gateway']['environment'];sys.exit(not(e['GATEWAY_CLIENTS'].startswith('portal:dev-portal-key-00000,graphics:dev-graphics-key-0000') and e['TAB_URL']=='' and e['TAB_API_ROOT']==''))\""
 check "its secure overlay refuses to start without both keys" \
