@@ -1,0 +1,157 @@
+# The gateway, as its own deployment (CLAUDE.md, "Shape of the system"): the one place outside APIs (TAB, the tips feed, the Data-DigiAPI, Sky's silks) are called
+# from. It shares nothing with the graphics server's stack (the root docker-compose.yml): the server and the Tips Portal each reach it at an address, by default
+# http://host.docker.internal:8081 from a container on this machine (GATEWAY_URL in the server's file, GATEWAY_URL in the portal's), so it can run on another machine too.
+#
+#   docker compose -f gateway/docker-compose.yml --env-file .env up --build -d      from the repository's folder (the keys and the upstream settings are in .env)
+#   docker compose -f gateway/docker-compose.yml logs -f gateway
+#   docker compose -f gateway/docker-compose.yml down                              (add -v to throw away the cache)
+#
+# fakeapi and sim, the stand-ins for TAB it can be pointed at, are here too (profiles `fake` and `sim`) because they are its upstream, and it reaches them by name.
+# The project has its own name, so the cache volume is gfx-gateway_gateway-data wherever this folder is.
+name: gfx-gateway
+
+services:
+  # The gateway (gateway/): the one place outside APIs are called from, as its own service. The graphics server (a "full" client) and the Tips Portal
+  # (a "read" client) ask it for the data and it caches, shares, rate limits and backs off. Keys are at least 16 characters; GATEWAY_CLIENTS replaces both.
+  # See gateway/README.md.
+  gateway:
+    build: .
+    restart: unless-stopped
+    environment:
+      GATEWAY_CLIENTS: ${GATEWAY_CLIENTS:-portal:${GATEWAY_KEY:-dev-portal-key-00000},graphics:${GATEWAY_GRAPHICS_KEY:-dev-graphics-key-0000}:full}
+      # Each upstream reads the same settings with its own prefix (gateway/README.md, Settings; gateway/settings.go): <NAME>_URL (empty leaves it out; TAB has a
+      # default), _SECONDS (how long a copy is kept), _RPS or _INTERVAL_MS (the rate, or the least gap between calls), _BUDGET (calls an hour, for an API that
+      # counts them), and for an API that signs in _TOKEN or _CLIENT_ID, _CLIENT_SECRET and _TOKEN_URL. Empty here means the gateway's own default, so the
+      # defaults are written once, in settings.go. TestComposeFileListsEverySetting checks that every name is here.
+      # TAB. To point it at the fake API (see fakeapi below) set TAB_URL=http://fakeapi:8090/v1/tab-info-service/racing/dates/.
+      TAB_URL: ${TAB_URL:-}
+      TAB_SECONDS: ${TAB_SECONDS:-}
+      TAB_RPS: ${TAB_RPS:-}
+      TAB_INTERVAL_MS: ${TAB_INTERVAL_MS:-}
+      TAB_BUDGET: ${TAB_BUDGET:-}
+      TAB_JURISDICTION: ${TAB_JURISDICTION:-NSW}
+      # The third-party tips feed the Tips Portal imports (served at /tipsfeed/...). Only a machine the feed allows can reach it.
+      TIPS_FEED_URL: ${TIPS_FEED_URL:-}
+      TIPS_FEED_SECONDS: ${TIPS_FEED_SECONDS:-}
+      TIPS_FEED_RPS: ${TIPS_FEED_RPS:-}
+      TIPS_FEED_INTERVAL_MS: ${TIPS_FEED_INTERVAL_MS:-}
+      TIPS_FEED_BUDGET: ${TIPS_FEED_BUDGET:-}
+      # Sky's Data-DigiAPI (docs/DIGIAPI.md): one call every 5 s unless DIGIAPI_INTERVAL_MS or DIGIAPI_RPS says otherwise.
+      DIGIAPI_URL: ${DIGIAPI_URL:-}
+      DIGIAPI_SECONDS: ${DIGIAPI_SECONDS:-}
+      DIGIAPI_RPS: ${DIGIAPI_RPS:-}
+      DIGIAPI_INTERVAL_MS: ${DIGIAPI_INTERVAL_MS:-}
+      DIGIAPI_BUDGET: ${DIGIAPI_BUDGET:-}
+      DIGIAPI_RESULT_MS: ${DIGIAPI_RESULT_MS:-0}
+      # Sky's track list (gateway/skytracks.go): reachable only from Sky's network, like the DigiAPI. Empty: not served, and the venue registry does not fill Sky's codes and ids from it.
+      SKY_TRACKS_URL: ${SKY_TRACKS_URL:-}
+      SKY_TRACKS_SECONDS: ${SKY_TRACKS_SECONDS:-}
+      SKY_TRACKS_RPS: ${SKY_TRACKS_RPS:-}
+      SKY_TRACKS_INTERVAL_MS: ${SKY_TRACKS_INTERVAL_MS:-}
+      SKY_TRACKS_BUDGET: ${SKY_TRACKS_BUDGET:-}
+      # Sky's silks host (a plain image host): the gateway fetches each runner's picture once and serves it, with no key, at /silks/JC<SilkColor>.png. Empty: not served.
+      SILKS_HOST_URL: ${SILKS_HOST_URL:-}
+      SILKS_HOST_SECONDS: ${SILKS_HOST_SECONDS:-}
+      SILKS_HOST_RPS: ${SILKS_HOST_RPS:-}
+      SILKS_HOST_INTERVAL_MS: ${SILKS_HOST_INTERVAL_MS:-}
+      SILKS_HOST_BUDGET: ${SILKS_HOST_BUDGET:-}
+      # Racing and Sports' GraphQL API (docs/RAS.md), served at /ras/... to a full key. A token: RAS_TOKEN (DEMO), or the account's client ID and secret.
+      RAS_URL: ${RAS_URL:-}
+      RAS_SECONDS: ${RAS_SECONDS:-}
+      RAS_RPS: ${RAS_RPS:-}
+      RAS_INTERVAL_MS: ${RAS_INTERVAL_MS:-}
+      RAS_BUDGET: ${RAS_BUDGET:-}
+      RAS_TOKEN: ${RAS_TOKEN:-}
+      RAS_TOKEN_URL: ${RAS_TOKEN_URL:-}
+      RAS_CLIENT_ID: ${RAS_CLIENT_ID:-}
+      RAS_CLIENT_SECRET: ${RAS_CLIENT_SECRET:-}
+      # BetMakers' RaceOdds GraphQL API (gateway/betmakers.go), served at /betmakers/... to a full key. A token: BETMAKERS_TOKEN (DEMO-ALL on integration), or the account's client ID and secret.
+      BETMAKERS_URL: ${BETMAKERS_URL:-}
+      BETMAKERS_SECONDS: ${BETMAKERS_SECONDS:-}
+      BETMAKERS_RPS: ${BETMAKERS_RPS:-}
+      BETMAKERS_INTERVAL_MS: ${BETMAKERS_INTERVAL_MS:-}
+      BETMAKERS_BUDGET: ${BETMAKERS_BUDGET:-}
+      BETMAKERS_TOKEN: ${BETMAKERS_TOKEN:-}
+      BETMAKERS_TOKEN_URL: ${BETMAKERS_TOKEN_URL:-}
+      BETMAKERS_CLIENT_ID: ${BETMAKERS_CLIENT_ID:-}
+      BETMAKERS_CLIENT_SECRET: ${BETMAKERS_CLIENT_SECRET:-}
+      # The names from before the shared shape, passed as they are so a .env that still has them keeps working (a new name that is set wins; the gateway logs
+      # which old ones are in use). SKY_TRACKS_HOURS is in hours.
+      TAB_API_ROOT: ${TAB_API_ROOT:-}
+      GATEWAY_RPS: ${GATEWAY_RPS:-}
+      GATEWAY_LISTING_SECONDS: ${GATEWAY_LISTING_SECONDS:-}
+      SKY_TRACKS_HOURS: ${SKY_TRACKS_HOURS:-}
+      # Recording (gateway/record.go): every request to an outside API and its answer, one file an upstream a day. Off unless GATEWAY_RECORD names a folder: in here
+      # use /data/record (the gateway-data volume). With the object store's keys a finished day goes into the bucket under archive/gateway/ and leaves the volume.
+      GATEWAY_RECORD: ${GATEWAY_RECORD:-}
+      GATEWAY_RECORD_UPSTREAMS: ${GATEWAY_RECORD_UPSTREAMS:-}
+      GATEWAY_RECORD_DAYS: ${GATEWAY_RECORD_DAYS:-7}
+      GATEWAY_RECORD_MAX_MB: ${GATEWAY_RECORD_MAX_MB:-2048}
+      GATEWAY_RECORD_UPLOAD_MINUTES: ${GATEWAY_RECORD_UPLOAD_MINUTES:-15}
+      # The object store the recording is put in (assets/docker-compose.yml), at an address like the graphics server's: by default the one published on this machine.
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://host.docker.internal:9000}
+      S3_BUCKET: ${S3_BUCKET:-graphics-assets}
+      S3_ACCESS_KEY: ${ASSETS_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${ASSETS_SECRET_KEY:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      GATEWAY_PUBLIC_BASE: ${GATEWAY_PUBLIC_BASE:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Serve only what the cache holds and never call the API, e.g. to restart without hitting it.
+      CACHE_ONLY: ${CACHE_ONLY:-false}
+      # How long a cached response is kept without being rewritten, and the most the cache may hold.
+      API_CACHE_DAYS: ${API_CACHE_DAYS:-7}
+      API_CACHE_MAX_MB: ${API_CACHE_MAX_MB:-512}
+    ports: ['8081:8081']
+    # host.docker.internal is this machine, for the object store's default address (Docker Desktop has it; Linux needs this line).
+    extra_hosts: ['host.docker.internal:host-gateway']
+    volumes:
+      - gateway-data:/data
+
+  # A stand-in for the TAB API that replays the recording the server makes in live mode
+  # (fixtures/live), for testing without the internet. Not started by default:
+  #   TAB_URL=http://fakeapi:8090/v1/tab-info-service/racing/dates/ docker compose -f gateway/docker-compose.yml --profile fake up --build -d
+  # (from the repository's folder; the graphics server, started from the root file with FIXTURE_FILE= empty, then asks this gateway for it)
+  fakeapi:
+    profiles: ['fake']
+    build: ../fakeapi
+    restart: unless-stopped
+    environment:
+      FAKE_DATA: /app/fixtures/live
+      FAKE_FIXTURES: /app/fixtures
+      FAKE_PUBLIC_BASE: http://fakeapi:8090
+    ports: ['8090:8090']
+    volumes:
+      - type: bind
+        source: ../fixtures
+        target: /app/fixtures
+        read_only: true
+        bind: { create_host_path: false }
+
+  # The simulator (sim/): stands in for TAB and Sky's tips feed at their real paths, with a clock, failure switches and a scripted timeline under
+  # /__sim/ (see sim/README.md). Not started by default. It is the gateway's upstream, so it runs in the gateway's file. To run the whole system against it (no internet needed):
+  #   TAB_URL=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL='http://sim:8095/ott-tips?limit=5000' \
+  #     docker compose -f gateway/docker-compose.yml --profile sim up --build -d
+  # and start the rest from the root file with FIXTURE_FILE= (empty)
+  # It replays fixtures/live (the recording the server makes in live mode) or, with SIM_DATA_NAME=<file in fixtures>, a TAB crawl, or
+  # several crawls of one day, separated by commas and the latest last (SIM_DATA_NAME=a.jsonl.gz,b.jsonl.gz), which give the tote and place prices more
+  # points to replay and the days after (see sim/README.md).
+  sim:
+    profiles: ['sim']
+    build: ../sim
+    restart: unless-stopped
+    environment:
+      SIM_DATA: ${SIM_DATA_NAME:-live}
+      SIM_DATA_ROOT: /fixtures
+      SIM_PUBLIC_BASE: http://sim:8095
+      SIM_TIPS_MEETINGS: ${SIM_TIPS_MEETINGS:-6}
+      SIM_REPLAY: ${SIM_REPLAY:-true}
+    ports: ['8095:8095']
+    volumes:
+      - type: bind
+        source: ../fixtures
+        target: /fixtures
+        read_only: true
+        bind: { create_host_path: false }
+
+volumes:
+  gateway-data:

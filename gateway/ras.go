@@ -1,0 +1,257 @@
+package main
+
+import (
+	"encoding/json"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// rasUpstream is Racing and Sports' GraphQL API (docs/RAS.md). We take from it only what TAB does not have: speed maps, RAS comments, ratings, gear
+// changes, silks, and after a race its sectional times and in-running positions.
+//
+// A caller does not send GraphQL. It asks one of the named questions below (/ras/meetings?date=..., /ras/speedmaps?date=..., /ras/race?id=...,
+// /ras/running?id=...), and the
+// gateway turns that into a fixed query document with checked variables, asked as a GET (the API takes queries as GET, which keeps the engine's
+// one way of asking). So nothing can ask the API anything else, every question is one cache entry, and the documents are sized under the API's
+// complexity limit (10,000 points a query). Only the full scope may ask.
+//
+// Every request needs a bearer token (rasAuth): either a fixed one (RAS_TOKEN, e.g. the public DEMO token) or one fetched with the account's client
+// ID and secret from RAS's sign-in server, renewed before it expires. The token goes in a header, never in the URL, so it is not in any log or error.
+type rasUpstream struct {
+	gqlUpstream // name, rate, bearer auth and the serving of rasQueries (graphql.go)
+}
+
+// newRasUpstream returns nil for an endpoint that is not an http(s) URL with a path, or without a way to get a token.
+func newRasUpstream(raw string, ttl time.Duration, rps int, auth *rasAuth) *rasUpstream {
+	g := newGQLUpstream("ras", "Racing and Sports API", raw, ttl, rps, auth, rasQueries)
+	if g == nil {
+		return nil
+	}
+	return &rasUpstream{*g}
+}
+
+// rasQuery and rasVar are the shared named-question types (graphql.go), under the names this file and its tests have used.
+type (
+	rasQuery = gqlQuery
+	rasVar   = gqlVar
+)
+
+// rasList is a comma-separated parameter as a list.
+func rasList(s string) any { return gqlList(s) }
+
+// rasJurisdictions is AUS-NSW,AUS-VIC as RAS's TrackJurisdictionInput list.
+func rasJurisdictions(s string) any {
+	var out []map[string]string
+	for _, p := range strings.Split(s, ",") {
+		country, region, _ := strings.Cut(p, "-")
+		out = append(out, map[string]string{"countryCode": country, "region": region})
+	}
+	return out
+}
+
+var (
+	rasDate   = gqlDate
+	rasID     = gqlID // RAS graph IDs are opaque base64 text (cmFzOjE6UmFjZTo0MTA1MzAw)
+	rasCursor = gqlCursor
+	// A list of racing codes (THOROUGHBRED,HARNESS) and of places, each a track's ISO alpha-3 country and its state or region (AUS-NSW,AUS-VIC).
+	rasCodes  = regexp.MustCompile(`^(THOROUGHBRED|HARNESS|GREYHOUND|ARABIAN)(,(THOROUGHBRED|HARNESS|GREYHOUND|ARABIAN)){0,3}$`)
+	rasPlaces = regexp.MustCompile(`^[A-Z]{3}-[A-Za-z]{2,4}(,[A-Z]{3}-[A-Za-z]{2,4}){0,9}$`)
+)
+
+// rasQueries are the questions served, by the path after /ras. Complexity, measured against the API on 2026-11-09: meetings about 7,800 a page,
+// speedmaps about 8,250 a page, meetingspeedmaps about 5,400 (before each runner's name was added on 2026-11-13: one more field on each entry, not measured again), race about 4,400, running about 4,700, so each stays under the 10,000 limit.
+var rasQueries = map[string]rasQuery{
+	// A day's meetings, 40 a page, with each meeting's races (number, start, status) and the providers' own IDs, to match them to TAB's venues.
+	// More than 40 meetings: ask again with after=<pageInfo.endCursor>.
+	"/meetings": {
+		op: "RasMeetings",
+		doc: `query RasMeetings($date: Date!, $after: Cursor) {
+			meetings(filter: {date: $date}, first: 40, after: $after) {
+				nodes {
+					id date racingCode firstRaceAt
+					track { id name abbreviation country region timeZone externalIds(first: 3) { nodes { value source { code } } } }
+					externalIds(first: 5) { nodes { value source { code } } }
+					races(first: 20) { nodes { id number name status scheduledStartAt } }
+				}
+				pageInfo { hasNextPage endCursor }
+			}
+		}`,
+		vars: []rasVar{
+			{param: "date", name: "date", re: rasDate, required: true},
+			{param: "after", name: "after", re: rasCursor},
+		},
+	},
+	// A day's speed maps in one question, without finding the meetings first (the way RAS's own example does it, docs/RAS.md): the races of that
+	// local date, of the racing codes asked for (codes=THOROUGHBRED,HARNESS) at tracks in the places asked for (places=AUS-NSW,AUS-VIC; none: all the
+	// account may read), 30 a page, each with RAS's speed map and every runner's pace word. More than 30 races: ask again with after=<endCursor>. A map
+	// whose entries.totalCount is more than the entries returned, or whose pageInfo.hasNextPage is true, is incomplete.
+	"/speedmaps": {
+		op: "RasSpeedMaps",
+		doc: `query RasSpeedMaps($date: Date!, $codes: [RacingCode!], $places: [TrackJurisdictionInput!], $after: Cursor) {
+			races(filter: {fromDate: $date, throughDate: $date, racingCodes: $codes, trackJurisdictions: $places}, first: 30, after: $after) {
+				nodes {
+					id number name scheduledStartAt
+					meeting { id date racingCode track { name country region } }
+					speedMaps(first: 1) {
+						nodes { id phase source { code } entries(first: 25) { totalCount nodes { availability description expectedPosition score scoreScale run { runnerNumber entryStatus } } } }
+						pageInfo { hasNextPage }
+					}
+				}
+				pageInfo { hasNextPage endCursor }
+			}
+		}`,
+		vars: []rasVar{
+			{param: "date", name: "date", re: rasDate, required: true},
+			{param: "codes", name: "codes", re: rasCodes, value: rasList},
+			{param: "places", name: "places", re: rasPlaces, value: rasJurisdictions},
+			{param: "after", name: "after", re: rasCursor},
+		},
+	},
+	// One meeting's races and their RAS speed maps (the meeting's RAS ID from /meetings), up to 20 races: what the graphics server asks for the venues
+	// the controllers have chosen (docs/RAS.md). A map whose entries.totalCount is more than the entries returned is incomplete.
+	// Each entry's runner carries its name (publishedName, 2026-11-13), so the graphics server can check a pace is the horse it means (server/xref.go).
+	"/meetingspeedmaps": {
+		op: "RasMeetingSpeedMaps",
+		doc: `query RasMeetingSpeedMaps($id: ID!) {
+			meeting(id: $id) {
+				id date racingCode
+				track { id name country region }
+				races(first: 20) {
+					nodes {
+						id number name scheduledStartAt
+						speedMaps(first: 1) {
+							nodes { id phase source { code } entries(first: 25) { totalCount nodes { availability description expectedPosition score scoreScale run { runnerNumber entryStatus publishedName } } } }
+							pageInfo { hasNextPage }
+						}
+					}
+					pageInfo { hasNextPage }
+				}
+			}
+		}`,
+		vars: []rasVar{{param: "id", name: "id", re: rasID, required: true}},
+	},
+	// One race before it runs: its comments and speed maps, and each runner's silks, gear changes, comments and ratings.
+	"/race": {
+		op: "RasRace",
+		doc: `query RasRace($id: ID!) {
+			race(id: $id) {
+				id number name status statusCode scheduledStartAt actualStartAt updatedAt
+				meeting { id date racingCode track { name } }
+				comments(first: 10) { nodes { text source { code } updatedAt } }
+				speedMaps(first: 4) { nodes { phase source { code } entries(first: 24) { nodes { run { runnerNumber } availability expectedPosition score scoreScale description } } } }
+				runs(first: 24) {
+					nodes {
+						runnerNumber publishedName entryStatus
+						silks { description image { url } }
+						gearChanges(first: 8) { nodes { order equipment action description } }
+						comments(first: 5) { nodes { text source { code } updatedAt } }
+						ratings(first: 8) { nodes { name value unit source { code } updatedAt } }
+					}
+				}
+			}
+		}`,
+		vars: []rasVar{{param: "id", name: "id", re: rasID, required: true}},
+	},
+	// One race after it has run: the race's and each runner's sectional times, and each runner's positions in running.
+	"/running": {
+		op: "RasRunning",
+		doc: `query RasRunning($id: ID!) {
+			race(id: $id) {
+				id number status
+				sectionals(first: 30) { nodes { order label fromMetres toMetres distanceMetres seconds basis isEstimated source { code } } }
+				runs(first: 24) {
+					nodes {
+						runnerNumber
+						sectionals(first: 12) { nodes { order label fromMetres toMetres distanceMetres seconds basis isEstimated source { code } } }
+						inRunning(first: 12) { nodes { order label distanceFromStartMetres position } }
+					}
+				}
+			}
+		}`,
+		vars: []rasVar{{param: "id", name: "id", re: rasID, required: true}},
+	},
+}
+
+// How long an answer is worth. r.ttl (RAS_SECONDS) is the base; the others are variables so tests can shrink them.
+var (
+	rasFarTTL   = 10 * time.Minute // the race is more than rasFarAfter away: its comments and speed map barely change
+	rasDoneTTL  = 30 * time.Minute // the race is final or will not be run, or its sectionals are in: nothing changes again
+	rasFarAfter = 60 * time.Minute
+	// rasErrorTTL is the life of an answer that carries GraphQL errors: short, so a passing error clears soon, but not zero, so an error that stays
+	// (a field the account may not read, the complexity limit) costs one call every few seconds rather than one each time it is asked.
+	rasErrorTTL = 5 * time.Second
+)
+
+// rasDone are the race statuses after which nothing about the race changes.
+var rasDone = map[string]bool{"FINAL": true, "ABANDONED": true, "CANCELLED": true, "VOID": true}
+
+// TTL says how long a copy is good for. The API answers some errors with a 200 and an errors list (a field the account may not read, the complexity
+// limit): such an answer is worth only rasErrorTTL, so it is not kept as if it were good. A race's answer is worth more the further away the race
+// is, and a finished race's sectionals, once they are in, do not change.
+func (r *rasUpstream) TTL(u string, body []byte, now time.Time) time.Duration {
+	if body == nil {
+		return r.ttl
+	}
+	var a struct {
+		Errors []json.RawMessage `json:"errors"`
+		Data   struct {
+			Race *struct {
+				Status     string    `json:"status"`
+				Start      time.Time `json:"scheduledStartAt"`
+				Sectionals rasNodes  `json:"sectionals"`
+				Runs       struct {
+					Nodes []struct {
+						Sectionals rasNodes `json:"sectionals"`
+						InRunning  rasNodes `json:"inRunning"`
+					} `json:"nodes"`
+				} `json:"runs"`
+			} `json:"race"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &a) != nil || len(a.Errors) > 0 {
+		return min(rasErrorTTL, r.ttl)
+	}
+	race := a.Data.Race
+	if race == nil {
+		return r.ttl
+	}
+	op := ""
+	if p, err := url.Parse(u); err == nil {
+		op = p.Query().Get("operationName")
+	}
+	if op != "RasRace" && op != "RasRunning" {
+		return r.ttl // a day-wide question (meetings, speed maps): r.ttl
+	}
+	if op == "RasRunning" {
+		in := len(race.Sectionals.Nodes) > 0
+		for _, n := range race.Runs.Nodes {
+			in = in || len(n.Sectionals.Nodes) > 0 || len(n.InRunning.Nodes) > 0
+		}
+		if in {
+			return max(rasDoneTTL, r.ttl)
+		}
+		return r.ttl
+	}
+	switch {
+	case rasDone[race.Status]:
+		return max(rasDoneTTL, r.ttl)
+	case !race.Start.IsZero() && race.Start.Sub(now) > rasFarAfter:
+		return max(rasFarTTL, r.ttl)
+	}
+	return r.ttl
+}
+
+type rasNodes struct {
+	Nodes []json.RawMessage `json:"nodes"`
+}
+
+// rasAuth is RAS's bearer token (auth.go): a fixed one (RAS_TOKEN, e.g. the public DEMO token), or one fetched with the account's client ID and secret,
+// which RAS's sign-in server takes in the form body.
+type rasAuth = bearerAuth
+
+// newRasAuth returns nil unless it has a fixed token, or all three of the token URL (http(s)), client ID and secret.
+func newRasAuth(fixed, tokenURL, clientID, secret string) *rasAuth {
+	return newBearerAuth(fixed, oauthClient{label: "RAS", tokenURL: tokenURL, clientID: clientID, secret: secret, style: clientAuthInBody})
+}
