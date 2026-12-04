@@ -11,7 +11,7 @@
 //
 // Settings (environment): LISTEN (:8095), SIM_PUBLIC_BASE (http://localhost:8095: what links in answers point at), SIM_DATA (the TAB recording,
 // ../fixtures/live; or one crawl file, or several of one day separated by commas, which give the tote more prices to replay: tote.go), SIM_DATA_ROOT (a folder the relative names in SIM_DATA are in; docker compose sets it), SIM_DAY (a date: the day to present as today when the recording has two or more with races), SIM_FIXTURES (the checked-in TAB fixtures, ../fixtures), SIM_GENERATE, SIM_SHIFT and SIM_REPLAY (true: see tab.go),
-// SIM_TIPS_MEETINGS (how many Australian meetings have tips, 6; 0 for all).
+// SIM_WINDOW (60m: squeeze the day into a window of that length from now, the one-hour scenario: window.go), SIM_TIPS_MEETINGS (how many Australian meetings have tips, 6; 0 for all).
 package main
 
 import (
@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	_ "time/tzdata" // Australia/Sydney, for a container with no zone files
 )
 
@@ -75,6 +76,11 @@ func main() {
 	presentDay = os.Getenv("SIM_DAY")
 	tab := newTab(w.Now, env("SIM_PUBLIC_BASE", "http://localhost:8095"), resolveData(env("SIM_DATA", "../fixtures/live"), os.Getenv("SIM_DATA_ROOT")), env("SIM_FIXTURES", "../fixtures"),
 		env("SIM_GENERATE", "true") != "false", env("SIM_SHIFT", "true") != "false", env("SIM_REPLAY", "true") != "false")
+	if d, err := time.ParseDuration(env("SIM_WINDOW", "0")); err == nil {
+		tab.setWindow(d)
+	} else {
+		fatal("SIM_WINDOW is not a duration (60m)", "err", err)
+	}
 	tips := newTipsFeed(tab, envInt("SIM_TIPS_MEETINGS", 6))
 	rt := newRouter(w, tab, tips)
 	go tab.card() // warm what the day's card needs (it parses a few hundred races), so the first request is not slow

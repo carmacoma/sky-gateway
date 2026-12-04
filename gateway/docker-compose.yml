@@ -145,6 +145,7 @@ services:
       SIM_PUBLIC_BASE: http://sim:8095
       SIM_TIPS_MEETINGS: ${SIM_TIPS_MEETINGS:-6}
       SIM_REPLAY: ${SIM_REPLAY:-true}
+      SIM_WINDOW: ${SIM_WINDOW:-0}
     ports: ['8095:8095']
 
 volumes:

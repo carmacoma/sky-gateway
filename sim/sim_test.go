@@ -325,7 +325,7 @@ func TestReplayPutsBackTheTotePrices(t *testing.T) {
 			t.Fatal(err)
 		}
 		n, _ := time.Parse(time.RFC3339, now)
-		replayTote(d, n, tab.tote[path], 0)
+		replayTote(d, n, tab.tote[path], timeMap{})
 		return d["runners"].([]any)[0].(map[string]any)["parimutuel"].(map[string]any)
 	}
 	for _, c := range []struct {
@@ -345,7 +345,7 @@ func TestReplayPutsBackTheTotePrices(t *testing.T) {
 	if err := json.Unmarshal(detail("9", ""), &d); err != nil {
 		t.Fatal(err)
 	}
-	replayTote(d, time.Date(2026, 10, 25, 5, 0, 0, 0, time.UTC), tab.tote[path], 0)
+	replayTote(d, time.Date(2026, 10, 25, 5, 0, 0, 0, time.UTC), tab.tote[path], timeMap{})
 	if sc := d["runners"].([]any)[1].(map[string]any)["parimutuel"].(map[string]any); sc["returnWin"] != float64(0) {
 		t.Errorf("a scratched runner keeps its price: %v", sc["returnWin"])
 	}
@@ -367,7 +367,7 @@ func TestReplayDriftsPlaceAndExoticPricesBetweenCrawls(t *testing.T) {
 		if err := json.Unmarshal(detail("9", "9", "9"), &d); err != nil {
 			t.Fatal(err)
 		}
-		replayPlace(d, now, tab.place[path], 0)
+		replayPlace(d, now, tab.place[path], timeMap{})
 		r := d["runners"].([]any)[0].(map[string]any)
 		if field == "fixed" {
 			return r["fixedOdds"].(map[string]any)["returnPlace"]
@@ -393,7 +393,7 @@ func TestReplayDriftsPlaceAndExoticPricesBetweenCrawls(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"approximates":[{"selections":[1,2],"return":99},{"selections":[1,3],"return":99},{"selections":[2,3],"return":99},{"selections":[3,4],"return":99}]}`), &d); err != nil {
 		t.Fatal(err)
 	}
-	replayApprox(d, t0.Add(time.Hour), tab.approx[pool], 0)
+	replayApprox(d, t0.Add(time.Hour), tab.approx[pool], timeMap{})
 	got := []any{}
 	for _, e := range d["approximates"].([]any) {
 		got = append(got, e.(map[string]any)["return"])
