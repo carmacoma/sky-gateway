@@ -18,7 +18,7 @@ import (
 )
 
 // tabAPI stands in for the TAB racing API. It replays a recording of the real API's responses (the folder the graphics server writes in live
-// mode) at the same paths, so the gateway and the server run their real code against it. It is the old server/fakeapi, now one fake among
+// mode) at the same paths, so the gateway and the server run their real code against it. It replaces the old fakeapi, now one fake among
 // several, with the clock, the failure switches and the timeline coming from the world.
 //
 // Before serving a response it rewrites the links in it to point back at itself, shifts every timestamp so the earliest race still to run

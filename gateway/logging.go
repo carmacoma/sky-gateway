@@ -9,7 +9,7 @@ import (
 // setupLogging makes structured logging (log/slog, key=value text on stderr) the default for this process (Brendan, 2026-11-01: "I am happy for log structure
 // changes despite historical logs already existing"). The log stays the record of what went on air, so a line keeps every value as an attribute; anything still
 // written with the log package comes out through the same handler. LOG_LEVEL (debug, info, warn or error; default info) sets how much is written.
-// The same file is in each main package (server, server/fakeapi, server/cmd/natspass, gateway, caspar, sim): they share no code, so it is copied.
+// The same file is in each main package (server, server/cmd/natspass, gateway, caspar, sim): they share no code, so it is copied.
 func setupLogging() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel(os.Getenv("LOG_LEVEL"))})))
 }

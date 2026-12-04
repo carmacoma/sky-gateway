@@ -1,4 +1,4 @@
-# golangci-lint (v2) for every Go module in the repo: gateway/, sim/ and fakeapi/ each find this file by looking up from where they are run.
+# golangci-lint (v2) for every Go module in the repo: gateway/ and sim/ each find this file by looking up from where they are run.
 # Run from a module: `golangci-lint run ./...`. CI runs it for each module (.github/workflows/ci.yml); the version is pinned there.
 version: '2'
 
