@@ -56,11 +56,25 @@ jobs:
       # Builds the gateway, fakeapi and sim images, starts them and checks each answers (scripts/docker-smoke.sh). No outside API is called.
       - run: scripts/docker-smoke.sh
 
+  no-outside:
+    name: No outside access (the offline world)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.*
+      # The real gateway and the simulator in a network namespace with only loopback: every upstream the gateway lists must answer from the simulator, through the
+      # one-hour scenario (scripts/no-outside.sh). It needs no Docker; sudo unshare is the fallback where unprivileged namespaces are refused.
+      - run: scripts/no-outside.sh
+
   # Only on main and on a version tag, and only once everything above has passed. Each image is tagged with the commit (sha-<7 characters>); a tag vX.Y.Z also gives X.Y.Z.
   # There is no `latest`: the graphics repository and the Tips Portal pin an exact tag, on purpose, in a pull request. The workflow's own token pushes, so nothing is stored.
   publish:
     name: Publish the images (ghcr.io)
-    needs: [go, compose, docker]
+    needs: [go, compose, docker, no-outside]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
