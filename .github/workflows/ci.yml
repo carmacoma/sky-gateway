@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [gateway, sim, fakeapi]
+        module: [gateway, sim]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      # Builds the gateway, fakeapi and sim images, starts them and checks each answers (scripts/docker-smoke.sh). No outside API is called.
+      # Builds the gateway and sim images, starts them and checks each answers (scripts/docker-smoke.sh). No outside API is called.
       - run: scripts/docker-smoke.sh
 
   no-outside:
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Log in to ghcr.io
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Build and push the three images
+      - name: Build and push the two images
         env:
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.repository }}
@@ -97,11 +97,11 @@ jobs:
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
           tags=("sha-${SHA:0:7}")
           if [ "$REF_TYPE" = tag ]; then tags+=("${REF_NAME#v}"); fi
-          for img in gateway sim fakeapi; do
+          for img in gateway sim; do
             repo="ghcr.io/$owner/sky-gateway/$img"
             args=(); for t in "${tags[@]}"; do args+=(-t "$repo:$t"); done
             # The source label links a new package to this repository, which is what lets the workflow's own token push it (without it the registry answers "denied").
-            # The gateway builds from its own folder; sim and fakeapi from the repository root, because their images bake in fixtures/.
+            # The gateway builds from its own folder; sim from the repository root, because its image bakes in fixtures/.
             ctx=.; [ "$img" = gateway ] && ctx=gateway
             docker build --label "org.opencontainers.image.source=https://github.com/$REPO" "${args[@]}" -f "$img/Dockerfile" "$ctx"
             for t in "${tags[@]}"; do docker push "$repo:$t"; done

@@ -4,7 +4,7 @@ One small server (own Go module, standard library only) that answers like the AP
 
 | Fake | Served at | A caller sets | State |
 | --- | --- | --- | --- |
-| TAB racing | `/v1/tab-info-service/racing/dates/...` | the gateway's `TAB_API_ROOT=http://localhost:8095/v1/tab-info-service/racing/dates/` | built (the old `server/fakeapi`) |
+| TAB racing | `/v1/tab-info-service/racing/dates/...` | the gateway's `TAB_API_ROOT=http://localhost:8095/v1/tab-info-service/racing/dates/` | built |
 | Sky tips feed | `/ott-tips` | the gateway's `TIPS_FEED_URL=http://localhost:8095/ott-tips` | built: made from TAB's day |
 | Sky Data-DigiAPI | `/meetings`, `/races`, `/racetips`, `/racedetails`, `/racerunners`, `/raceresults`, `/exoticresults`, `/racepools`, `/rundown`, `/races-schedule-by-channel`, `/tab-odd-runners-market-order` | whatever reads it | built: made from TAB's day |
 | Racing and Sports (RAS) | `/ras/query` (GraphQL, by `operationName`) | the gateway's `RAS_URL=http://localhost:8095/ras/query` and any `RAS_TOKEN` (a request with no bearer token is a 401) | built: made from TAB's day (`ras.go`) |
@@ -43,7 +43,7 @@ The fakes share one world: a clock, a failure switch per API and a scripted time
 
 Events so far, all for `tab`: `race-status` (params `meeting` `R/RKE`, `race`, `status`: a race's `raceStatus` in the meetings list and its detail) and `scratch` (params `meeting`, `race`, `runner`, and `status` `Scratched`, `LateScratched` (the default) or `auto`, which follows the cutoff rule: thoroughbreds in NSW, QLD and VIC are late from 08:00 AEDT, in WA from 08:00 AWST = 11:00 AEDT, everything else is late: the runner appears in the meetings list's `scratchings` and is flagged in the race detail, and drops out of the tips feed). The Data-DigiAPI's events come with it.
 
-`server/fakeapi` is the same TAB replay as before; it goes when everything points at `sim`.
+The old `fakeapi` (and the graphics repository's `server/fakeapi`) is gone: `sim` is the only stand-in.
 
 ## Running the whole stack against it
 

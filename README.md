@@ -6,12 +6,11 @@ The one place the Sky racing systems call outside APIs from. The graphics server
 | --- | --- | --- |
 | [`gateway/`](gateway/README.md) | the gateway service (Go, standard library only, port 8081) | `ghcr.io/carmacoma/sky-gateway/gateway` |
 | [`sim/`](sim/README.md) | stand-ins for the outside APIs (TAB, the tips feed, the Data-DigiAPI) with a clock and failure switches, port 8095 | `.../sim` |
-| `fakeapi/` | the older, smaller fake TAB API, port 8090 | `.../fakeapi` |
-| `fixtures/` | the checked-in dummy data (a real Randwick race 1, the day's meetings, made-up fields elsewhere), baked into the `sim` and `fakeapi` images | |
+| `fixtures/` | the checked-in dummy data (a real Randwick race 1, the day's meetings, made-up fields elsewhere), baked into the `sim` image | |
 | [`gateway/contract/`](gateway/contract/README.md) | the HTTP contract every caller may rely on: cases, `VERSION`, `DIGEST` | in the gateway image at `/app/contract` |
-| `scripts/` | `compose.test.sh` (the compose files), `docker-smoke.sh` (build and start the three images), `no-outside.sh` (the offline world: every upstream answered by `sim`, with no route out) | |
+| `scripts/` | `compose.test.sh` (the compose files), `docker-smoke.sh` (build and start the two images), `no-outside.sh` (the offline world: every upstream answered by `sim`, with no route out) | |
 
-Each of `gateway`, `sim` and `fakeapi` is its own Go module. There is no shared code between them and none with the callers: the only link is HTTP.
+Each of `gateway` and `sim` is its own Go module. There is no shared code between them and none with the callers: the only link is HTTP.
 
 ## Run it
 
@@ -30,14 +29,14 @@ docker compose -f gateway/docker-compose.yml --profile sim up --build -d    # an
 docker compose -f gateway/docker-compose.yml -f gateway/docker-compose.recording.yml --profile sim up -d   # the simulator replaying a recording put in fixtures/live
 ```
 
-Settings, scopes, headers and what each upstream serves: [`gateway/README.md`](gateway/README.md). Ports: 8081 gateway, 8090 fakeapi, 8095 sim.
+Settings, scopes, headers and what each upstream serves: [`gateway/README.md`](gateway/README.md). Ports: 8081 gateway, 8095 sim.
 
 ## Test
 
 ```sh
-cd gateway && go test ./...    # also sim and fakeapi
+cd gateway && go test ./...    # also sim
 scripts/compose.test.sh        # the compose files render and are separate deployments (needs docker)
-scripts/docker-smoke.sh        # builds and starts all three images, checks each answers (needs docker, curl, ports 8081, 8090, 8095)
+scripts/docker-smoke.sh        # builds and starts both images, checks each answers (needs docker, curl, ports 8081, 8095)
 scripts/no-outside.sh          # the gateway and sim in a network namespace with no route out: every upstream answers from sim, through SIM_WINDOW=60m (needs go, curl, python3, unshare; no docker)
 ```
 
@@ -45,7 +44,7 @@ CI (`.github/workflows/ci.yml`) runs `go vet`, `go test -race` and `golangci-lin
 
 ## Images and versions
 
-Every merge to `main` publishes the three images to the GitHub container registry (public, no login to pull) tagged `sha-<first seven of the commit>`. A `v*` tag also publishes `X.Y.Z`. There is no `latest`: the graphics repository and the Tips Portal pin an exact tag (`SKY_GATEWAY_TAG`) and change it on purpose, in a pull request of their own.
+Every merge to `main` publishes the two images to the GitHub container registry (public, no login to pull) tagged `sha-<first seven of the commit>`. A `v*` tag also publishes `X.Y.Z`. There is no `latest`: the graphics repository and the Tips Portal pin an exact tag (`SKY_GATEWAY_TAG`) and change it on purpose, in a pull request of their own.
 
 ## The contract
 
