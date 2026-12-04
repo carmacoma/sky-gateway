@@ -162,7 +162,13 @@ ok('betmakers: meetings', st == 200 and body.get('data'), str(st))
 print()
 print('  the hour (the simulator\'s clock moved, every answer asked fresh)')
 def counts():
-    mm = meetings()
+    # "today" is the simulator's own: moving its clock can pass Sydney midnight, and the old date is then not served (a run that starts late in the evening there), so
+    # the day is read again from the dates list each time
+    st, dl = gw(TAB + '/', force=True)
+    mm = None
+    if st == 200 and dl.get('dates'):
+        st, body = gw(TAB + '/%s/meetings' % dl['dates'][0]['meetingDate'], force=True)
+        mm = body['meetings'] if st == 200 else None
     c = {}
     for x in mm or []:
         for r in x['races']:
