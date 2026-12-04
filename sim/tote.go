@@ -87,7 +87,7 @@ func (s *tabAPI) addTote(path string, body []byte, savedAt time.Time) {
 // replayTote puts each runner's tote win price back to what it was at now: the latest point at or before it, with the four latest points as the
 // marketMovers (newest first). Before a runner's first known price its first price stands (the earliest price is the best guess for earlier,
 // where the recorded price is the closing one); a runner with no line keeps the recorded price. The place and exacta prices are not replayed.
-func replayTote(race map[string]any, now time.Time, lines map[int]toteLine, shift time.Duration) {
+func replayTote(race map[string]any, now time.Time, lines map[int]toteLine, shift timeMap) {
 	runners, _ := race["runners"].([]any)
 	for _, x := range runners {
 		r, _ := x.(map[string]any)
@@ -104,7 +104,7 @@ func replayTote(race map[string]any, now time.Time, lines map[int]toteLine, shif
 		var times, all []time.Time
 		for at := range line {
 			all = append(all, at)
-			if !at.Add(shift).After(now) {
+			if !shift.at(at).After(now) {
 				times = append(times, at)
 			}
 		}
@@ -118,7 +118,7 @@ func replayTote(race map[string]any, now time.Time, lines map[int]toteLine, shif
 			if len(movers) == 4 {
 				break
 			}
-			movers = append(movers, map[string]any{"returnWin": line[at], "returnWinTime": at.Add(shift).UTC().Format("2006-01-02T15:04:05.000Z"), "specialDisplayIndicator": false})
+			movers = append(movers, map[string]any{"returnWin": line[at], "returnWinTime": shift.at(at).UTC().Format("2006-01-02T15:04:05.000Z"), "specialDisplayIndicator": false})
 		}
 		p["returnWin"] = line[times[0]]
 		p["marketMovers"] = movers
