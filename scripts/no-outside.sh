@@ -126,6 +126,17 @@ m = meetings()
 ok('tab: the day has meetings', bool(m), 'none')
 ok('tab: every race is Normal before the hour starts', m and all(r['raceStatus'] == 'Normal' for x in m for r in x['races'] if r.get('raceNumber')))
 
+st, fut = gw(TAB + '/futures/meetings?jurisdiction=NSW', force=True)
+link = None
+if st == 200:
+    for x in fut.get('meetings', []):
+        for r in x.get('races', []):
+            link = link or r.get('_links', {}).get('self')
+ok('tab: the futures markets are listed', link is not None, str(st))
+if link:
+    st, mk = gw(urllib.parse.urlsplit(link).path + '?' + urllib.parse.urlsplit(link).query, force=True)
+    ok('tab: a futures market has runners with fixed prices, not a made-up race', st == 200 and mk.get('runners') and mk['runners'][0].get('fixedOdds'), str(st))
+
 st, body = gw('/tipsfeed/ott-tips', force=True)
 ok('tipsfeed: tips', st == 200 and body, str(st))
 

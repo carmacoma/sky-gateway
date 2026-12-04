@@ -285,17 +285,17 @@ func (s *tabAPI) respond(escapedPath, rawQuery string) ([]byte, int) {
 	if !ok {
 		body, ok = s.byPath[strings.TrimRight(path, "/")]
 	}
+	if !ok && s.generate { // the futures markets, made up when the recording has none (futures.go): before made, whose pattern matches their paths too
+		if out, ok := s.futures(path, s.now()); ok {
+			return out, http.StatusOK
+		}
+	}
 	if !ok && s.generate {
 		body, ok = s.made(path)
 	}
 	if !ok {
 		if out, ok := s.raceForm(path); ok { // not processed: it has no times, statuses or links
 			return out, http.StatusOK
-		}
-		if s.generate { // the futures markets, made up when the recording has none (futures.go)
-			if out, ok := s.futures(path, s.now()); ok {
-				return out, http.StatusOK
-			}
 		}
 		return nil, http.StatusNotFound
 	}

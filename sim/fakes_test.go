@@ -190,3 +190,26 @@ func TestFuturesListAndMarketsFollowTheRealShape(t *testing.T) {
 		t.Error("the prices should move when the clock does")
 	}
 }
+
+// With the checked-in fixtures (which give a race template, so any race path can be made up) a futures market is still its own answer: the made-up race's pattern
+// matches the futures paths too, and once answered every market with an ordinary race.
+func TestFuturesMarketIsNotShadowedByAMadeUpRace(t *testing.T) {
+	s := newTab(time.Now, "http://sim", "", "../fixtures", true, true, true)
+	if s.template == nil {
+		t.Skip("no race template in the fixtures")
+	}
+	body, code := s.respond("/v1/tab-info-service/racing/dates/futures/meetings/R/Racing%20Futures/races/Melbourne%20Cup%20%28Pre%20Noms%29", "fixedOdds=true&jurisdiction=NSW")
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	var mk struct {
+		RaceName string           `json:"raceName"`
+		Runners  []map[string]any `json:"runners"`
+	}
+	if err := json.Unmarshal(body, &mk); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(mk.RaceName, "Melbourne Cup") || len(mk.Runners) == 0 || mk.Runners[0]["fixedOdds"] == nil {
+		t.Errorf("not a futures market: %.200s", body)
+	}
+}
