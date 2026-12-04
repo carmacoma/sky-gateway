@@ -246,7 +246,15 @@ func (s *tabAPI) scratchStatusNow(meeting string) string {
 	return "LateScratched"
 }
 
+// tabSilk is TAB's own silk picture for a runner, <root>/silk/<name>: a PNG, which the gateway's /silks/tab fetches for the runners Sky's host has none for.
+var tabSilk = regexp.MustCompile(`^/v1/tab-info-service/racing/silk/([^/]+)$`)
+
 func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
+	if m := tabSilk.FindStringSubmatch(r.URL.EscapedPath()); m != nil {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(silkPNG(hash(m[1], "tabsilk")))
+		return
+	}
 	out, code := s.respond(r.URL.EscapedPath(), r.URL.RawQuery)
 	switch code {
 	case http.StatusNotFound:
@@ -281,6 +289,11 @@ func (s *tabAPI) respond(escapedPath, rawQuery string) ([]byte, int) {
 	if !ok {
 		if out, ok := s.raceForm(path); ok { // not processed: it has no times, statuses or links
 			return out, http.StatusOK
+		}
+		if s.generate { // the futures markets, made up when the recording has none (futures.go)
+			if out, ok := s.futures(path, s.now()); ok {
+				return out, http.StatusOK
+			}
 		}
 		return nil, http.StatusNotFound
 	}
