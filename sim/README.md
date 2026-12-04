@@ -9,6 +9,8 @@ One small server (own Go module, standard library only) that answers like the AP
 | Sky Data-DigiAPI | `/meetings`, `/races`, `/racetips`, `/racedetails`, `/racerunners`, `/raceresults`, `/exoticresults`, `/racepools`, `/rundown`, `/races-schedule-by-channel`, `/tab-odd-runners-market-order` | whatever reads it | built: made from TAB's day |
 | Racing and Sports (RAS) | `/ras/query` (GraphQL, by `operationName`) | the gateway's `RAS_URL=http://localhost:8095/ras/query` and any `RAS_TOKEN` (a request with no bearer token is a 401) | built: made from TAB's day (`ras.go`) |
 | BetMakers RaceOdds | `/betmakers/query` (GraphQL, by `operationName`) | the gateway's `BETMAKERS_URL=http://localhost:8095/betmakers/query` and any `BETMAKERS_TOKEN` (a request with no bearer token is a 401) | built: made from TAB's day (`betmakers.go`) |
+| Sky track list | `/tracks/getskytracklist` | the gateway's `SKY_TRACKS_URL=http://localhost:8095/tracks/getskytracklist` | built: one record per TAB-day meeting, plus an inactive and a non-track record (`skytracks.go`) |
+| TAB futures and silks | `/v1/tab-info-service/racing/dates/futures/meetings/...` and `/v1/tab-info-service/racing/silk/<name>` (on the TAB fake) | nothing more: the TAB settings above (the gateway does not serve futures yet; only the sim does) | built: three made-up futures markets, prices drifting with the clock (only when generating, never over a recording); silks are generated PNGs (`futures.go`, `tab.go`) |
 
     cd sim && go run .          # :8095
     cd sim && go test ./...

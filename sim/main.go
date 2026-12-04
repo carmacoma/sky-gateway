@@ -6,6 +6,8 @@
 //	Sky Data-DigiAPI    /meetings /races /racetips ...           whatever reads the DigiAPI             (made from TAB's day)
 //	Racing and Sports   /ras/query (GraphQL)                     the gateway's RAS_URL                  (made from TAB's day: ras.go)
 //	BetMakers RaceOdds  /betmakers/query (GraphQL)               the gateway's BETMAKERS_URL            (made from TAB's day: betmakers.go)
+//	Sky track list      /tracks/getskytracklist                  the gateway's SKY_TRACKS_URL           (made from TAB's day: skytracks.go)
+//	TAB futures, silks  under the TAB root                       (the TAB fake: futures.go, and /silk/<name> in tab.go)
 //
 // The fakes share one world (world.go): a clock, failure switches and a scripted timeline, controlled under /__sim/ (control.go).
 //
@@ -40,6 +42,7 @@ func newRouter(w *World, tab *tabAPI, tips *tipsFeedAPI) *router {
 		digi,
 		newRasAPI(digi, tab.base),
 		newBmAPI(digi),
+		newSkyTracksAPI(digi),
 	}
 	w.apis = apis
 	return &router{world: w, apis: apis}
