@@ -63,7 +63,8 @@ say "Starting the simulator (SIM_WINDOW=60m) and the gateway, every upstream poi
 SIM=http://127.0.0.1:8095
 (cd "$ROOT/sim" && LISTEN=127.0.0.1:8095 SIM_PUBLIC_BASE=$SIM SIM_WINDOW=60m "$BIN/sim" >"$WORK/sim.log" 2>&1) &
 pids+=($!)
-GATEWAY_ADDR=127.0.0.1:8081 GATEWAY_DATA_DIR="$WORK/data" GATEWAY_CLIENTS=graphics:no-outside-test-key-0001:full \
+GATEWAY_RECORD="$WORK/record" GATEWAY_RECORD_UPSTREAMS=tab \
+  GATEWAY_ADDR=127.0.0.1:8081 GATEWAY_DATA_DIR="$WORK/data" GATEWAY_CLIENTS=graphics:no-outside-test-key-0001:full \
   TAB_URL=$SIM/v1/tab-info-service/racing/dates/ TIPS_FEED_URL="$SIM/ott-tips?limit=5000" DIGIAPI_URL=$SIM SKY_TRACKS_URL=$SIM/tracks/getskytracklist \
   SILKS_HOST_URL=$SIM RAS_URL=$SIM/ras/query RAS_TOKEN=DEMO BETMAKERS_URL=$SIM/betmakers/query BETMAKERS_TOKEN=DEMO-ALL \
   TAB_RPS=50 TIPS_FEED_RPS=50 DIGIAPI_RPS=50 DIGIAPI_INTERVAL_MS=1 SKY_TRACKS_RPS=50 SILKS_HOST_RPS=50 RAS_RPS=50 BETMAKERS_RPS=50 \
@@ -161,7 +162,13 @@ ok('betmakers: meetings', st == 200 and body.get('data'), str(st))
 print()
 print('  the hour (the simulator\'s clock moved, every answer asked fresh)')
 def counts():
-    mm = meetings()
+    # "today" is the simulator's own: moving its clock can pass Sydney midnight, and the old date is then not served (a run that starts late in the evening there), so
+    # the day is read again from the dates list each time
+    st, dl = gw(TAB + '/', force=True)
+    mm = None
+    if st == 200 and dl.get('dates'):
+        st, body = gw(TAB + '/%s/meetings' % dl['dates'][0]['meetingDate'], force=True)
+        mm = body['meetings'] if st == 200 else None
     c = {}
     for x in mm or []:
         for r in x['races']:
@@ -185,6 +192,37 @@ for name in sorted(EXPECT):
 sys.exit(1 if bad else 0)
 PY
 result "the checks above" $((fail))
+if [ $fail -eq 0 ]; then
+  say "The gateway's recording replays (SIM_DATA is its folder; no fixtures, nothing made up)"
+  ls "$WORK/record"/tab-*.jsonl.gz >/dev/null 2>&1; result "the gateway wrote a recording of TAB" $?
+  mkdir "$WORK/nofixtures"
+  (cd "$ROOT/sim" && LISTEN=127.0.0.1:8096 SIM_PUBLIC_BASE=http://127.0.0.1:8096 SIM_DATA="$WORK/record" SIM_FIXTURES="$WORK/nofixtures" SIM_GENERATE=false "$BIN/sim" >"$WORK/sim2.log" 2>&1) &
+  pids+=($!)
+  for _ in $(seq 1 20); do curl -s -m 1 http://127.0.0.1:8096/v1/tab-info-service/racing/dates/ >/dev/null 2>&1 && break; sleep 0.5; done
+  python3 -I - <<'PY'
+import json, sys, urllib.request
+def get(u):
+    return json.load(urllib.request.urlopen(u, timeout=10))
+ok = True
+def check(name, good, why=''):
+    global ok
+    print(('  ok    ' if good else '  FAIL  ') + name + ('' if good else ' (' + why + ')'))
+    ok = ok and bool(good)
+try:
+    dates = get('http://127.0.0.1:8096/v1/tab-info-service/racing/dates/')
+    link = dates['dates'][0]['_links']['meetings']
+    check('the replaying sim lists the recorded dates, its links its own', link.startswith('http://127.0.0.1:8096/'), link)
+    meetings = get(link)['meetings']
+    races = [r for m in meetings for r in m['races']]
+    check('and the recorded day has meetings and races', meetings and races, 'none')
+    body = json.dumps(meetings)
+    check('with no link left pointing at the sim that was recorded (8095)', '127.0.0.1:8095' not in body and 'api.beta.tab.com.au' not in body)
+except Exception as e:
+    check('the recording replays', False, str(e))
+sys.exit(0 if ok else 1)
+PY
+  result "the recording the gateway wrote drives the simulator" $?
+fi
 if [ $fail -ne 0 ]; then
   echo; echo "--- gateway (last lines)"; tail -15 "$WORK/gateway.log"; echo "--- sim (last lines)"; tail -10 "$WORK/sim.log"
   exit 1

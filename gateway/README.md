@@ -89,6 +89,8 @@ Off unless `GATEWAY_RECORD` names a folder (`/data/record` in Docker, the gatewa
 
 A day of everything is large (the simulator's stack wrote about 4 MB of TAB answers in its first minute, most of it the start-up's prefetch of every race), so record what is being studied: `GATEWAY_RECORD_UPSTREAMS=digiapi` for one upstream.
 
+**Replay.** The simulator reads a recording of TAB: `SIM_DATA=<the folder>` (its `tab-*.jsonl.gz` files; the other upstreams' files and the failures are left out) or `SIM_DATA=<one day's file>`, several comma separated. It plays the day as if it were live, shifted to now, with every answer the gateway recorded for a URL, the latest last (`sim/README.md`). `scripts/no-outside.sh` proves it: the gateway records what the simulator served it, and a second simulator with no fixtures and nothing made up serves that day from the recording alone.
+
 ## Settings (environment)
 
 | Variable | Default | |
