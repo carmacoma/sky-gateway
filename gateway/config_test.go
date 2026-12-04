@@ -60,3 +60,32 @@ func TestWeakClientsAreTheOnesWrittenInTheRepository(t *testing.T) {
 		t.Error("the placeholder of .env.example is weak, whichever way it is given")
 	}
 }
+
+// GATEWAY_RECORD is a folder, or just true: then the gateway's own data folder holds it (/data/record in Docker), and false (or 0, off, no) is off.
+func TestRecordSettingIsAFolderOrAYesNo(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{
+		{"", ""},
+		{"false", ""},
+		{"0", ""},
+		{"Off", ""},
+		{"no", ""},
+		{"true", "/data/record"},
+		{"TRUE", "/data/record"},
+		{"1", "/data/record"},
+		{"on", "/data/record"},
+		{"yes", "/data/record"},
+		{"/var/rec", "/var/rec"},
+		{"rec", "rec"},
+	} {
+		if got := recordDir(tc.value, "/data"); got != tc.want {
+			t.Errorf("GATEWAY_RECORD=%q: folder %q, want %q", tc.value, got, tc.want)
+		}
+	}
+	t.Setenv("GATEWAY_DATA_DIR", "/d")
+	t.Setenv("GATEWAY_RECORD", "true")
+	t.Setenv("GATEWAY_CLIENTS", "portal:0123456789abcdef,graphics:fedcba9876543210:full")
+	c, err := loadConfig()
+	if err != nil || c.RecordDir != "/d/record" {
+		t.Fatalf("RecordDir %q, err %v: want /d/record", c.RecordDir, err)
+	}
+}

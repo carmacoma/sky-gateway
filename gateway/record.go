@@ -19,7 +19,7 @@ import (
 
 // Recording (docs/EGRESS-GATEWAY.md, "Recording"; GATEWAY_RECORD=<folder>): every request the gateway sends to an outside API, and what came back, is written down,
 // so a new API can be studied, fixtures made from real answers, the gateway's own behaviour measured (how often each upstream was really asked, design step 7) and a
-// problem replayed. Off unless GATEWAY_RECORD names a folder. Answers served from the cache are not recorded: they are what was already recorded.
+// problem replayed. Off unless GATEWAY_RECORD is true (the data folder's record/) or names a folder. Answers served from the cache are not recorded: they are what was already recorded.
 //
 //   - One file for each upstream and day (UTC), <upstream>-<YYYY-MM-DD>.jsonl.gz: one JSON line a request (recordLine), each written as a gzip block of its own, so the
 //     file can be appended to, a crash loses nothing already written, and `zcat file | jq` reads it whole.
