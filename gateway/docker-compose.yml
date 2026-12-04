@@ -127,6 +127,7 @@ services:
   # The simulator (sim/): stands in for TAB and Sky's tips feed at their real paths, with a clock, failure switches and a scripted timeline under
   # /__sim/ (see sim/README.md). Not started by default. It is the gateway's upstream, so it runs in the gateway's file. To run the whole system against it (no internet needed):
   #   TAB_URL=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL='http://sim:8095/ott-tips?limit=5000' RAS_URL=http://sim:8095/ras/query RAS_TOKEN=DEMO \
+  #   BETMAKERS_URL=http://sim:8095/betmakers/query BETMAKERS_TOKEN=DEMO-ALL \
   #     docker compose -f gateway/docker-compose.yml --profile sim up --build -d
   # and start the rest from the root file with FIXTURE_FILE= (empty)
   # It serves the checked-in fixtures baked into its image. With gateway/docker-compose.recording.yml (your fixtures folder mounted over them) it replays fixtures/live (a recording) or, with SIM_DATA_NAME=<file in fixtures>, a TAB crawl, or
