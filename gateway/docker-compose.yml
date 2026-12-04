@@ -81,8 +81,8 @@ services:
       GATEWAY_RPS: ${GATEWAY_RPS:-}
       GATEWAY_LISTING_SECONDS: ${GATEWAY_LISTING_SECONDS:-}
       SKY_TRACKS_HOURS: ${SKY_TRACKS_HOURS:-}
-      # Recording (gateway/record.go): every request to an outside API and its answer, one file an upstream a day. Off unless GATEWAY_RECORD names a folder: in here
-      # use /data/record (the gateway-data volume). With the object store's keys a finished day goes into the bucket under archive/gateway/ and leaves the volume.
+      # Recording (gateway/record.go): every request to an outside API and its answer, one file an upstream a day. Off unless GATEWAY_RECORD is set: GATEWAY_RECORD=true records
+      # into /data/record (the gateway-data volume), or name a folder. With the object store's keys a finished day goes into the bucket under archive/gateway/ and leaves the volume.
       GATEWAY_RECORD: ${GATEWAY_RECORD:-}
       GATEWAY_RECORD_UPSTREAMS: ${GATEWAY_RECORD_UPSTREAMS:-}
       GATEWAY_RECORD_DAYS: ${GATEWAY_RECORD_DAYS:-7}
