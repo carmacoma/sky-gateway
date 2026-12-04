@@ -23,6 +23,6 @@ The gateway and its stand-ins for the Sky racing systems. Owner: Brendan (GitHub
 
 ## Open
 
-- A recording switch for the gateway that replaces the graphics server's own recorder (stage 2 of the plan), and the removal of `gateway/`, `sim/` and `server/fakeapi/` from the graphics repository (step 5). `fakeapi/` is gone (step 2, 2026-12-04): `sim` is the only stand-in.
+- The removal of `gateway/` and `sim/` from the graphics repository (step 5 of stage 2). `fakeapi/` is gone (step 2, 2026-12-04) and `sim` is the only stand-in; the recording switch is `GATEWAY_RECORD=true` (#21), with a finished day uploaded to the object store.
 - The Tips Portal's half of the contract (step 6).
 - An upstream that pushes (a WebSocket feed, an MQTT broker) is designed but not built: the paths `/<name>/state/<key>` and `/<name>/stream` are reserved (`gateway/contract/README.md`) and the design is `docs/EGRESS-GATEWAY.md`, "APIs that push: streams". The first will be TAB's WIFT feed (Brendan, 2026-12-04), through the gateway, which holds the session and the long poll; JSON only. Its notes and a test client are in `carmacoma/apiCollection`, `apis/wift/`.
