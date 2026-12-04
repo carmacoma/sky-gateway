@@ -502,10 +502,7 @@ func (a *bmAPI) runner(det tabDetail, n int) (tabRunner, bool) {
 
 // dividends are made from TAB's fixed prices, as the DigiAPI fake's are: win and place for the placed runners, and the quinella, exacta and trifecta.
 func (a *bmAPI) dividends(r bmRace, det tabDetail, source, status string) []any {
-	var first [][]int
-	for _, g := range det.Results {
-		first = append(first, g)
-	}
+	first := det.Results
 	if len(first) == 0 || len(first[0]) == 0 {
 		return []any{}
 	}
