@@ -241,29 +241,30 @@ func TestGatewayRemembersNotFound(t *testing.T) {
 	}
 }
 
-func TestRaceTTL(t *testing.T) {
+// A race's time to live comes from the question alone (design step 7): whatever the race says (far, about to jump, closed, paid, unreadable), the copy is kept
+// gwRaceTTL; a race of a day long gone is kept long, as before. A caller that wants a race fresher asks (TestGatewayRefetchesAfterTTLAndMaxAge).
+func TestRaceTTLReadsNoAnswer(t *testing.T) {
 	now := time.Now()
+	up := newTabUpstream("https://tab.example/v1/tab-info-service/racing/dates/", "NSW", 4, 0)
+	race := "https://tab.example/v1/tab-info-service/racing/dates/" + now.UTC().Format("2006-01-02") + "/meetings/R/RKE/races/3"
 	mk := func(status string, start time.Duration, results string) []byte {
 		return []byte(fmt.Sprintf(`{"raceStatus":%q,"raceStartTime":%q,"results":%s}`, status, now.Add(start).UTC().Format(time.RFC3339), results))
 	}
-	cases := []struct {
-		name string
-		body []byte
-		want time.Duration
-	}{
-		{"far", mk("Normal", 5*time.Hour, "[]"), gwFarTTL},
-		{"mid", mk("Normal", 30*time.Minute, "[]"), gwMidTTL},
-		{"near", mk("Normal", 5*time.Minute, "[]"), gwNearTTL},
-		{"just closed", mk("Closed", -time.Minute, "[]"), gwNearTTL},
-		{"paying", mk("Paying", -10*time.Minute, `[[1]]`), gwResultedTTL},
-		{"resulted", mk("Normal", -10*time.Minute, `[[1],[2]]`), gwResultedTTL},
-		{"not cached", nil, gwNearTTL},
-		{"garbage", []byte("nope"), gwMidTTL},
-	}
-	for _, c := range cases {
-		if got := raceTTL(c.body, now); got != c.want {
-			t.Errorf("%s: ttl %s, want %s", c.name, got, c.want)
+	for name, body := range map[string][]byte{
+		"far":         mk("Normal", 5*time.Hour, "[]"),
+		"near":        mk("Normal", 5*time.Minute, "[]"),
+		"just closed": mk("Closed", -time.Minute, "[]"),
+		"paying":      mk("Paying", -10*time.Minute, `[[1]]`),
+		"not cached":  nil,
+		"garbage":     []byte("nope"),
+	} {
+		if got := up.TTL(race, body, now); got != gwRaceTTL {
+			t.Errorf("%s: ttl %s, want %s whatever the race says", name, got, gwRaceTTL)
 		}
+	}
+	old := "https://tab.example/v1/tab-info-service/racing/dates/" + now.UTC().AddDate(0, 0, -5).Format("2006-01-02") + "/meetings/R/RKE/races/3"
+	if got := up.TTL(old, nil, now); got != gwOldDataTTL {
+		t.Errorf("a race five days ago: %s, want %s", got, gwOldDataTTL)
 	}
 }
 
@@ -525,10 +526,10 @@ func TestFormLinkHasItsOwnLongTTL(t *testing.T) {
 	if got := g.up.TTL(old, nil, now); got != gwOldDataTTL {
 		t.Fatalf("an old day's form: ttl %s, want %s", got, gwOldDataTTL)
 	}
-	// What was not changed: a race's detail still follows the race, and any other link the 20 s.
+	// What was not changed: a race's detail has its own time to live (gwRaceTTL, TestRaceTTLReadsNoAnswer), and any other link the 20 s.
 	race := tabOf(g).root + today() + "/meetings/R/RKE/races/3"
-	if got := g.up.TTL(race, nil, now); got != gwNearTTL {
-		t.Fatalf("a race not cached yet: ttl %s, want %s", got, gwNearTTL)
+	if got := g.up.TTL(race, nil, now); got != gwRaceTTL {
+		t.Fatalf("a race not cached yet: ttl %s, want %s", got, gwRaceTTL)
 	}
 	other := tabOf(g).root + today() + "/meetings/R/RKE/races/3/exacta/approximates"
 	if got := g.up.TTL(other, nil, now); got != gwNearTTL {

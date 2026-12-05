@@ -4,7 +4,7 @@ Where it is going (a design, not built): [`docs/EGRESS-GATEWAY.md`](../docs/EGRE
 
 The one place the system calls outside APIs from, as its own service. The graphics server and the Tips Portal ask the gateway for an API's data instead of calling the API themselves, and the gateway
 
-- **answers from its cache** while a copy is fresh enough, with a time to live that depends on what the data is (a race hours from the jump changes slowly; one about to close changes constantly);
+- **answers from its cache** while a copy is fresh enough, with a time to live for each kind of question (a day's meetings, a race, a form), set from the question alone for TAB (design step 7), and fresher when the caller asks (`x-max-age-ms`);
 - **shares** one request between callers that want the same URL at once;
 - **spaces requests out** to the upstream's rate (`TAB_RPS`, `<NAME>_RPS` or `<NAME>_INTERVAL_MS`) however many callers there are, with an hourly budget for an API that counts calls (`<NAME>_BUDGET`);
 - **opens a circuit breaker** after a 403 or 429, or repeated failures, and backs off, serving the last good copy meanwhile;
