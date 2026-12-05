@@ -13,10 +13,8 @@ import (
 	"time"
 )
 
-// This reads what the TAB API said, in the three forms it is kept in. Reading only; the sim has no dependency on the server's or the gateway's module.
+// This reads what the TAB API said, in the two forms it is kept in. Reading only; the sim has no dependency on the server's or the gateway's module.
 //
-//   - The folder the graphics server writes when it talks to the live TAB API (server/recording): one gzipped file per response, api/<hash of the URL>.json.gz,
-//     holding the URL, when it was saved and the body.
 //   - A crawl file (`server crawl`): JSON lines in gzip members, each with url, status, fetchedAt and body.
 //   - The gateway's own recording (GATEWAY_RECORD, gateway/record.go): a folder of <upstream>-<day>.jsonl.gz, a JSON line for each request with upstream, url, status,
 //     at and body, and failures and other upstreams' answers in it too. Only the tab files and the tab lines of a file are used, and a line is the answer as TAB
@@ -37,7 +35,7 @@ func canonicalParts(escapedPath, rawQuery string) string {
 	return escapedPath + "?" + q.Encode() // Encode sorts by key
 }
 
-// readRecording reads every saved response in dir: a folder (the server's api/ files, and the gateway's tab-*.jsonl.gz files, whichever it holds), or a file, which is
+// readRecording reads every saved response in dir: a folder (the gateway's tab-*.jsonl.gz files), or a file, which is
 // read as a crawl or a gateway day (the two are told apart by their lines, readCrawl), so any crawl of the TAB API or day of the gateway's recording can drive the
 // simulator. Several, separated by commas, are read in the order they were saved.
 func readRecording(dir string) ([]recordedEntry, error) {
@@ -56,18 +54,6 @@ func readRecording(dir string) ([]recordedEntry, error) {
 	if fi, err := os.Stat(dir); err == nil && !fi.IsDir() {
 		return readCrawl(dir)
 	}
-	files, err := filepath.Glob(filepath.Join(dir, "api", "*.json.gz"))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]recordedEntry, 0, len(files))
-	for _, f := range files {
-		e, err := readGz(f)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", f, err)
-		}
-		out = append(out, e)
-	}
 	// The gateway's recording: a file for each day of TAB, appended to as the day goes (a crash leaves what was written), read oldest first.
 	days, err := filepath.Glob(filepath.Join(dir, "tab-*.jsonl.gz"))
 	if err != nil {
@@ -79,29 +65,10 @@ func readRecording(dir string) ([]recordedEntry, error) {
 		e, err := readCrawl(f)
 		fromGateway = append(fromGateway, e...) // what was read before an error is kept, as for a crawl
 		if err != nil {
-			return append(out, fromGateway...), err
+			return fromGateway, err
 		}
 	}
-	return append(out, fromGateway...), nil
-}
-
-func readGz(path string) (recordedEntry, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return recordedEntry{}, err
-	}
-	defer f.Close()
-	zr, err := gzip.NewReader(f)
-	if err != nil {
-		return recordedEntry{}, err
-	}
-	defer zr.Close()
-	b, err := io.ReadAll(zr)
-	if err != nil {
-		return recordedEntry{}, err
-	}
-	var e recordedEntry
-	return e, json.Unmarshal(b, &e)
+	return fromGateway, nil
 }
 
 func readCrawl(file string) ([]recordedEntry, error) {
