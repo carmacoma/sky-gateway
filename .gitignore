@@ -1,0 +1,4 @@
+
+# built programs (go build in a module folder writes one)
+/gateway/gateway
+/sim/sim
