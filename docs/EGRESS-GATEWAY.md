@@ -271,4 +271,5 @@ Each step is a small pull request and leaves the system working:
 
 - **Translating in the gateway**: no merging, no common format at the boundary (above).
 - **Inbound webhooks**: a receiver of its own, not this gateway.
+- **gRPC to callers**: they use HTTP with JSON, and Server-Sent Events for streams ([GRPC.md](GRPC.md), 2026-12-05).
 - **A query language over all the sources** (GraphQL federation and the like): the named questions stay; a merged view is the data layer's output, not a query engine's.
