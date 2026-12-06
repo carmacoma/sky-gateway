@@ -29,8 +29,8 @@ func lerp(a, b float64, ta, tb, now time.Time) float64 {
 
 // at returns the two snapshots to work between for a time: the last at or before now and the next one (the same one when there is no next, or
 // when now is before the first).
-func around[T any](snaps []T, now time.Time, when func(T) time.Time, shift time.Duration) (T, T, time.Time, time.Time) {
-	i := sort.Search(len(snaps), func(i int) bool { return when(snaps[i]).Add(shift).After(now) }) // the first one after now
+func around[T any](snaps []T, now time.Time, when func(T) time.Time, shift timeMap) (T, T, time.Time, time.Time) {
+	i := sort.Search(len(snaps), func(i int) bool { return shift.at(when(snaps[i])).After(now) }) // the first one after now
 	prev, next := i-1, i
 	if prev < 0 {
 		prev = 0
@@ -38,7 +38,7 @@ func around[T any](snaps []T, now time.Time, when func(T) time.Time, shift time.
 	if next >= len(snaps) {
 		next = len(snaps) - 1
 	}
-	return snaps[prev], snaps[next], when(snaps[prev]).Add(shift), when(snaps[next]).Add(shift)
+	return snaps[prev], snaps[next], shift.at(when(snaps[prev])), shift.at(when(snaps[next]))
 }
 
 type placeSnap struct {
@@ -84,7 +84,7 @@ func (s *tabAPI) addPlace(path string, body []byte, savedAt time.Time) {
 }
 
 // replayPlace sets each runner's place prices (tote place and exacta-in-the-detail, fixed place) to what they were at now.
-func replayPlace(race map[string]any, now time.Time, snaps map[int][]placeSnap, shift time.Duration) {
+func replayPlace(race map[string]any, now time.Time, snaps map[int][]placeSnap, shift timeMap) {
 	runners, _ := race["runners"].([]any)
 	for _, x := range runners {
 		r, _ := x.(map[string]any)
@@ -150,7 +150,7 @@ func (s *tabAPI) addApprox(path string, body []byte, savedAt time.Time) {
 }
 
 // replayApprox sets each combination's return in a pool's approximates to what it was at now.
-func replayApprox(v map[string]any, now time.Time, snaps []approxSnap, shift time.Duration) {
+func replayApprox(v map[string]any, now time.Time, snaps []approxSnap, shift timeMap) {
 	list, _ := v["approximates"].([]any)
 	if len(list) == 0 || len(snaps) == 0 {
 		return

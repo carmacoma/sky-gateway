@@ -1,8 +1,8 @@
 # The egress gateway: design for many outside APIs
 
-> Moved here from `carmacoma/2026-graphics-system-poc` (`docs/EGRESS-GATEWAY.md`) on 2026-12-03; its history up to then is there. `gateway/...`, `sim/...`, `fakeapi/...` and `fixtures/...` in this page are in this repository; `server/...`, `scripts/...`, `apps/...`, `packages/...` and other `docs/...` are in [carmacoma/2026-graphics-system-poc](https://github.com/carmacoma/2026-graphics-system-poc). Each outside API's own notes are in `carmacoma/apiCollection` (private).
+> Moved here from `carmacoma/2026-graphics-system-poc` (`docs/EGRESS-GATEWAY.md`) on 2026-12-03; its history up to then is there. `gateway/...`, `sim/...` and `fixtures/...` in this page are in this repository; `server/...`, `scripts/...`, `apps/...`, `packages/...` and other `docs/...` are in [carmacoma/2026-graphics-system-poc](https://github.com/carmacoma/2026-graphics-system-poc). Each outside API's own notes are in `carmacoma/apiCollection` (private).
 
-A design (Brendan, 2026-11-12: "it's more an egress gateway - and how it should best be designed for our system of multiple third party apis - with some overlapping data - and more apis to come"). Nothing here is built yet except what "Today" describes. It says what the gateway should and should not do, how a new API of any kind is added, how APIs that push data (a WebSocket feed, an MQTT broker) fit, and where data that several APIs give is merged. The two push APIs are hypothetical, chosen to test the design; the order of work is at the end.
+A design (Brendan, 2026-11-12: "it's more an egress gateway - and how it should best be designed for our system of multiple third party apis - with some overlapping data - and more apis to come"). Nothing here is built yet except what "Today" describes. It says what the gateway should and should not do, how a new API of any kind is added, how APIs that push data (a WebSocket feed, an MQTT broker) fit, and where data that several APIs give is merged. The WebSocket and MQTT APIs are hypothetical, chosen to test the design. The first real one is TAB's WIFT feed ("The first real stream: TAB's WIFT", decided 2026-12-04). The order of work is at the end.
 
 ## Today
 
@@ -173,6 +173,26 @@ In the gateway it is a stream upstream named, say, `timing`:
 - **Keys:** the topic's venue and race (`<venue>/<race>`), so a caller follows a race and gets all three kinds of message for it.
 - **Callers:** the server follows `/timing/stream?keys=<races being shown>` and turns sectionals and positions into our model.
 
+### The first real stream: TAB's WIFT
+
+**Decided (Brendan, 2026-12-04):** TAB's WIFT (*Wagering Information Feed – Transaction*) comes through the gateway, with the gateway holding the session and the long poll: "I still would like it to come through the gateway - even if it's the gateway handling the long polling". It will be the first stream upstream, named `wift`. Nothing is built in this repository yet. TAB's documents, our analysis, a standard-library test client and a fake WIFT server are in `carmacoma/apiCollection`, `apis/wift/` (private, as are the hosts and access details).
+
+WIFT replicates everything on TAB's wagering hosts: meetings, races, runners, pools, odds, dividends, fixed odds and trackside. A client opens a session and receives a snapshot of everything its filter allows. It then keeps asking for the changes, each request acknowledging the last change received. When nothing has changed, WIFT holds the request for up to 15 seconds. It's plain HTTP (form-encoded POSTs), so it is a stream without a WebSocket or MQTT library, and it keeps the standard-library rule below. We use its JSON output only (Brendan, 2026-12-04).
+
+It fits the five points of "How a stream upstream works":
+
+1. **One connection out:** one WIFT session.
+2. **Healthy:** if there is no answer within 60 seconds, send the same acknowledgement again, and WIFT resends what was lost. After a 410 (the session has gone, e.g. 15 minutes of silence), open a new session and take a new snapshot. A 503 (WIFT replaying its data) is retried after 5 to 15 seconds.
+3. **Latest state:** the replica the snapshot and the changes build. It is keyed by WIFT's stable `UniqueMeetingId`, `UniqueEventId` and `UniqueContestantId`, never by its row `Id`s, which change with every session and every WIFT server.
+4. **Short history:** the gateway's own sequence numbers, because WIFT's start again with each session. A new session, and so a new snapshot, is a `reset` for every caller.
+5. **As they are:** WIFT's JSON rows, untranslated. Joining them to our races (the venue's `SkyTrackCode`, the cross-reference) belongs in the server's racing data layer, as for every API.
+
+Still open, and to be decided once WIFT has been tried on site:
+
+- what a key is (a meeting with everything under it, or each instance);
+- which information types the filter takes;
+- how much memory the replica needs at its largest, late in the day.
+
 ### The standard library rule
 
 The gateway uses only Go's standard library, which keeps what runs at the boundary small and under our eye. Go's standard library has no WebSocket or MQTT client, so streams need a decision (Brendan's):
@@ -244,11 +264,12 @@ Each step is a small pull request and leaves the system working:
 6. **The cross-reference for races and runners**, grown from the venue registry. **Done (2026-11-13, `server/xref.go`):** one cross-reference finds our key for what a source describes. A venue by any source's identifier the registry has matched (TAB's code, the DigiAPI's Bravo and Sky codes, Sky's track number, Racing and Sports' track number; an identifier two venues share finds neither, a Sky-only venue has no meeting of ours); a race by its meeting, number and start (no further apart than the caller allows); a runner by its saddle number checked against the horse's name (the runner of that name when the field was renumbered, none when the number is another horse's). The registry hands it a copy of its venues after loading and after each change, so nothing reads its file. Racing and Sports is the first to use it: the RAS meeting of a chosen TAB meeting is found by RAS's track number (by name only for a venue the registry has not matched to RAS), its races by number and start in that meeting, and each pace goes to the horse of that name; the gateway's `/ras/meetingspeedmaps` now asks each runner's `publishedName` for that. `gfx_xref_total{source,kind,result}` counts what it found. The DigiAPI's results, Sky's silks and BetMakers move onto it next, one at a time.
 7. **Freshness from the caller only**: the adapters stop reading answers to set their time to live and the server's `x-max-age-ms` covers the races that matter, one upstream at a time, starting with TAB and the DigiAPI last. **TAB drafted (2026-11-13), not merged until measured on the NUC:** a race's copy is kept `gwRaceTTL` (2 minutes) whatever the race says, instead of 10 minutes to 20 seconds by its start and status; the meetings list, the form, the dates and next-to-go already had one time to live each, from the question. Measured by recording a racing day before and after (`GATEWAY_RECORD=/data/record`, `GATEWAY_RECORD_UPSTREAMS=tab`, `scripts/gateway-record.mjs --upstream tab`): the race questions an hour, and that the server's own races are unchanged (they come by `x-max-age-ms`).
 7a. **BetMakers onto the cross-reference** (Brendan, 2026-11-13: after step 7), with the first feature that puts BetMakers' data beside TAB's (a prices row in the precedence table, or BetMakers' results on the Results tab). Until then BetMakers is a feed of its own (the trigger controller, keyed by BetMakers' own IDs) and nothing joins it to TAB's races. The venue registry would read BetMakers' day of meetings and match each to a TAB venue (by race type and name, checked against the state, as RAS's tracks are, unless BetMakers gives a stable track identifier); races and runners then go through the cross-reference unchanged (number and start; `tabNo` checked against the name).
-8. **Recording** (built 2026-11-13 for the request upstreams, ahead of step 7, see "Recording"), then **streams** (the state, history and Server-Sent Events parts), when the first push API is real, with Gorilla WebSocket or Eclipse Paho for its connection (decision 1).
+8. **Recording** (built 2026-11-13 for the request upstreams, ahead of step 7, see "Recording"), then **streams** (the state, history and Server-Sent Events parts), when the first push API is real, with Gorilla WebSocket or Eclipse Paho for its connection (decision 1). The first is TAB's WIFT (decided 2026-12-04, "The first real stream: TAB's WIFT"): plain HTTP long polling, so it needs neither library.
 9. **A separate data service**, only if a second consumer of merged data appears.
 
 ## Not in this design
 
 - **Translating in the gateway**: no merging, no common format at the boundary (above).
 - **Inbound webhooks**: a receiver of its own, not this gateway.
+- **gRPC to callers**: they use HTTP with JSON, and Server-Sent Events for streams ([GRPC.md](GRPC.md), 2026-12-05).
 - **A query language over all the sources** (GraphQL federation and the like): the named questions stay; a merged view is the data layer's output, not a query engine's.

@@ -8,7 +8,7 @@ import (
 )
 
 func TestTabProcessShiftsTimesStatusAndLinks(t *testing.T) {
-	s := &tabAPI{now: time.Now, base: "http://fakeapi:8090", origins: map[string]bool{realHost: true, "http://127.0.0.1:8099": true}, shift: time.Hour, status: map[string]string{"R/RKE/2": "Closed"}}
+	s := &tabAPI{now: time.Now, base: "http://sim:8095", origins: map[string]bool{realHost: true, "http://127.0.0.1:8099": true}, shift: time.Hour, status: map[string]string{"R/RKE/2": "Closed"}}
 	body := []byte(`{"meetings":[{"raceType":"R","venueMnemonic":"RKE","_links":{"races":"https://api.beta.tab.com.au/v1/x","self":"http://127.0.0.1:8099/y"},"races":[
 		{"raceNumber":1,"raceStatus":"Normal","raceStartTime":"2026-10-07T03:20:00.000Z"},
 		{"raceNumber":2,"raceStatus":"Normal","raceStartTime":"2026-10-07T03:50:00Z"}]}],"meetingDate":"2026-10-07","big":12345678901234567890}`)
@@ -21,7 +21,7 @@ func TestTabProcessShiftsTimesStatusAndLinks(t *testing.T) {
 		`"raceStartTime":"2026-10-07T04:20:00.000Z"`, // shifted, keeps the .000 style
 		`"raceStartTime":"2026-10-07T04:50:00Z"`,
 		`"meetingDate":"2026-10-07"`, // a plain date is not a timestamp
-		`http://fakeapi:8090/v1/x`,   // link rewritten
+		`http://sim:8095/v1/x`,       // link rewritten
 		`12345678901234567890`,       // numbers untouched
 	} {
 		if !strings.Contains(got, want) {

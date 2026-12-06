@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,7 @@ type Config struct {
 	TabJur     string        // TAB_JURISDICTION: appended as ?jurisdiction= to a request without one
 	DigiResult time.Duration // DIGIAPI_RESULT_MS: while a race is closed and its result has not come, /raceresults is asked this often (0: no faster than the rest; 500 is twice a second)
 
-	// Recording (record.go): GATEWAY_RECORD, the folder (empty: off); GATEWAY_RECORD_UPSTREAMS, which upstreams (comma separated; empty: all); GATEWAY_RECORD_DAYS and
+	// Recording (record.go): GATEWAY_RECORD, true or the folder (empty or false: off); GATEWAY_RECORD_UPSTREAMS, which upstreams (comma separated; empty: all); GATEWAY_RECORD_DAYS and
 	// GATEWAY_RECORD_MAX_MB, how long and how much the folder keeps; GATEWAY_RECORD_UPLOAD_MINUTES, how often today's file is put in the object store.
 	RecordDir             string
 	RecordUpstreams       []string
@@ -39,6 +40,18 @@ type Config struct {
 	Bm        upstreamSettings // BETMAKERS_*: BetMakers' RaceOdds GraphQL endpoint (betmakers.go); a token from BETMAKERS_TOKEN, or the client ID and secret
 }
 
+// recordDir turns GATEWAY_RECORD into the folder the recording goes in: a path is a path, a yes (true, 1, on, yes) is "record" inside the data folder (/data/record in
+// Docker, so the volume holds it), and no (false, 0, off, no) or nothing is off. Case does not matter for the words.
+func recordDir(value, dataDir string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "false", "0", "off", "no":
+		return ""
+	case "true", "1", "on", "yes":
+		return filepath.Join(dataDir, "record")
+	}
+	return value
+}
+
 func loadConfig() (Config, error) {
 	c := Config{
 		Addr:        env("GATEWAY_ADDR", ":8081"),
@@ -49,7 +62,7 @@ func loadConfig() (Config, error) {
 		CacheMaxMB:  envInt("API_CACHE_MAX_MB", 512),
 		TabJur:      env("TAB_JURISDICTION", "NSW"),
 		DigiResult:  time.Duration(envInt("DIGIAPI_RESULT_MS", 0)) * time.Millisecond,
-		RecordDir:   env("GATEWAY_RECORD", ""),
+		RecordDir:   recordDir(env("GATEWAY_RECORD", ""), env("GATEWAY_DATA_DIR", "data")),
 		RecordDays:  envInt("GATEWAY_RECORD_DAYS", 7),
 		RecordMax:   envInt("GATEWAY_RECORD_MAX_MB", 2048),
 		RecordEvery: time.Duration(envInt("GATEWAY_RECORD_UPLOAD_MINUTES", 15)) * time.Minute,

@@ -1,6 +1,6 @@
 # Combining data from more than one API
 
-> Moved here from `carmacoma/2026-graphics-system-poc` (`docs/data-sources.md`) on 2026-12-03; its history up to then is there. `gateway/...`, `sim/...`, `fakeapi/...` and `fixtures/...` in this page are in this repository; `server/...`, `scripts/...`, `apps/...`, `packages/...` and other `docs/...` are in [carmacoma/2026-graphics-system-poc](https://github.com/carmacoma/2026-graphics-system-poc). Each outside API's own notes are in `carmacoma/apiCollection` (private).
+> Moved here from `carmacoma/2026-graphics-system-poc` (`docs/data-sources.md`) on 2026-12-03; its history up to then is there. `gateway/...`, `sim/...` and `fixtures/...` in this page are in this repository; `server/...`, `scripts/...`, `apps/...`, `packages/...` and other `docs/...` are in [carmacoma/2026-graphics-system-poc](https://github.com/carmacoma/2026-graphics-system-poc). Each outside API's own notes are in `carmacoma/apiCollection` (private).
 
 **Status: a note on how it works now and what to do next (2026-10-24). The simulator's skeleton is built (`sim/`: the TAB fake with scratch events, the tips feed fake, the clock, failure switches and a scripted timeline; and the Data-DigiAPI fake, made from the same day); the rest is not.**
 
@@ -74,7 +74,7 @@ For testing when TAB or Sky cannot be reached: **separate fakes that look like e
 
 - The combined data is what our own code makes. A fake of it skips the parts that break: each API's field names and quirks, the code disagreements above, empty answers, a pick missing from a tip, a source that is slow, stale or down. Those are exactly what the gateway, the parsers, the importer and the identity table must survive.
 - One scripted "world" keeps the fakes agreeing: venues, races, runners, tipsters, and a timeline ("at +2 minutes scratch runner 6 in R3", "R1 closes", "R1 pays"). Each fake renders the world in its API's shape. A late scratching then arrives from TAB, and the tip with that pick changes in the tips feed and the DigiAPI, the way it does for real.
-- `server/fakeapi` already does this for TAB from a recording. It grows the timeline, and the Sky fakes (the tips feed and the DigiAPI) are built beside it from the saved answers.
+- The sim (formerly `fakeapi`) already does this for TAB from a recording. It grows the timeline, and the Sky fakes (the tips feed and the DigiAPI) are built beside it from the saved answers.
 - Each fake takes failure switches (error, delay, empty, stale) so the breaker, the data light and the enrichers' failure rules can be tested.
 - **One small separate server, `sim/`** (its own Go module, standard library only, like `gateway/`; it can move to its own repository later). It serves each API at that API's real paths, so a caller changes only the base address:
 
@@ -86,7 +86,7 @@ For testing when TAB or Sky cannot be reached: **separate fakes that look like e
   | Sky track list | `/skytracks/list` | the gateway's `SKY_TRACKS_URL` (full key only; Sky's network only; kept a week) |
   | Sky Data-DigiAPI | `/meetings`, `/races`, `/racetips`, `/racerunners`, ... | the base URL of whatever reads the DigiAPI |
 
-  The paths do not collide, so one port serves all of them. A control surface under `/__sim/` sets the scenario, moves the clock and flips the failure switches. `server/fakeapi` moves into it, and the graphics server, the gateway and the portal run against it unchanged.
+  The paths do not collide, so one port serves all of them. A control surface under `/__sim/` sets the scenario, moves the clock and flips the failure switches. It replaced `fakeapi`, and the graphics server, the gateway and the portal run against it unchanged.
 - The combined-data fixture mode stays for display work, where the data's source does not matter.
 
 ## What the sources look like

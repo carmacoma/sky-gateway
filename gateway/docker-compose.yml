@@ -6,7 +6,7 @@
 #   docker compose -f gateway/docker-compose.yml logs -f gateway
 #   docker compose -f gateway/docker-compose.yml down                              (add -v to throw away the cache)
 #
-# fakeapi and sim, the stand-ins for TAB it can be pointed at, are here too (profiles `fake` and `sim`) because they are its upstream, and it reaches them by name.
+# sim, the stand-in for its upstreams, is here too (profile `sim`) because it is the gateway's upstream, and it reaches them by name.
 # The project has its own name, so the cache volume is gfx-gateway_gateway-data wherever this folder is.
 name: gfx-gateway
 
@@ -23,7 +23,7 @@ services:
       # default), _SECONDS (how long a copy is kept), _RPS or _INTERVAL_MS (the rate, or the least gap between calls), _BUDGET (calls an hour, for an API that
       # counts them), and for an API that signs in _TOKEN or _CLIENT_ID, _CLIENT_SECRET and _TOKEN_URL. Empty here means the gateway's own default, so the
       # defaults are written once, in settings.go. TestComposeFileListsEverySetting checks that every name is here.
-      # TAB. To point it at the fake API (see fakeapi below) set TAB_URL=http://fakeapi:8090/v1/tab-info-service/racing/dates/.
+      # TAB. To point it at the simulator (see sim below) set TAB_URL=http://sim:8095/v1/tab-info-service/racing/dates/.
       TAB_URL: ${TAB_URL:-}
       TAB_SECONDS: ${TAB_SECONDS:-}
       TAB_RPS: ${TAB_RPS:-}
@@ -81,8 +81,8 @@ services:
       GATEWAY_RPS: ${GATEWAY_RPS:-}
       GATEWAY_LISTING_SECONDS: ${GATEWAY_LISTING_SECONDS:-}
       SKY_TRACKS_HOURS: ${SKY_TRACKS_HOURS:-}
-      # Recording (gateway/record.go): every request to an outside API and its answer, one file an upstream a day. Off unless GATEWAY_RECORD names a folder: in here
-      # use /data/record (the gateway-data volume). With the object store's keys a finished day goes into the bucket under archive/gateway/ and leaves the volume.
+      # Recording (gateway/record.go): every request to an outside API and its answer, one file an upstream a day. Off unless GATEWAY_RECORD is set: GATEWAY_RECORD=true records
+      # into /data/record (the gateway-data volume), or name a folder. With the object store's keys a finished day goes into the bucket under archive/gateway/ and leaves the volume.
       GATEWAY_RECORD: ${GATEWAY_RECORD:-}
       GATEWAY_RECORD_UPSTREAMS: ${GATEWAY_RECORD_UPSTREAMS:-}
       GATEWAY_RECORD_DAYS: ${GATEWAY_RECORD_DAYS:-7}
@@ -107,26 +107,11 @@ services:
     volumes:
       - gateway-data:/data
 
-  # A stand-in for the TAB API, for testing without the internet. It serves the checked-in fixtures baked into its image; to replay a recording (fixtures/live) or a crawl instead,
-  # add gateway/docker-compose.recording.yml, which mounts your fixtures folder over them. Not started by default:
-  #   TAB_URL=http://fakeapi:8090/v1/tab-info-service/racing/dates/ docker compose -f gateway/docker-compose.yml --profile fake up --build -d
-  # (from the repository's folder; the graphics server, started from the root file with FIXTURE_FILE= empty, then asks this gateway for it)
-  fakeapi:
-    profiles: ['fake']
-    # The build context is the repository root: the checked-in fixtures are baked into the image.
-    build:
-      context: ..
-      dockerfile: fakeapi/Dockerfile
-    restart: unless-stopped
-    environment:
-      FAKE_DATA: /app/fixtures/live
-      FAKE_FIXTURES: /app/fixtures
-      FAKE_PUBLIC_BASE: http://fakeapi:8090
-    ports: ['8090:8090']
-
   # The simulator (sim/): stands in for TAB and Sky's tips feed at their real paths, with a clock, failure switches and a scripted timeline under
   # /__sim/ (see sim/README.md). Not started by default. It is the gateway's upstream, so it runs in the gateway's file. To run the whole system against it (no internet needed):
-  #   TAB_URL=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL='http://sim:8095/ott-tips?limit=5000' \
+  #   TAB_URL=http://sim:8095/v1/tab-info-service/racing/dates/ TIPS_FEED_URL='http://sim:8095/ott-tips?limit=5000' RAS_URL=http://sim:8095/ras/query RAS_TOKEN=DEMO \
+  #   BETMAKERS_URL=http://sim:8095/betmakers/query BETMAKERS_TOKEN=DEMO-ALL \
+  #   SKY_TRACKS_URL=http://sim:8095/tracks/getskytracklist \
   #     docker compose -f gateway/docker-compose.yml --profile sim up --build -d
   # and start the rest from the root file with FIXTURE_FILE= (empty)
   # It serves the checked-in fixtures baked into its image. With gateway/docker-compose.recording.yml (your fixtures folder mounted over them) it replays fixtures/live (a recording) or, with SIM_DATA_NAME=<file in fixtures>, a TAB crawl, or
@@ -144,6 +129,7 @@ services:
       SIM_PUBLIC_BASE: http://sim:8095
       SIM_TIPS_MEETINGS: ${SIM_TIPS_MEETINGS:-6}
       SIM_REPLAY: ${SIM_REPLAY:-true}
+      SIM_WINDOW: ${SIM_WINDOW:-0}
     ports: ['8095:8095']
 
 volumes:

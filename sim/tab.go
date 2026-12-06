@@ -18,7 +18,7 @@ import (
 )
 
 // tabAPI stands in for the TAB racing API. It replays a recording of the real API's responses (the folder the graphics server writes in live
-// mode) at the same paths, so the gateway and the server run their real code against it. It is the old server/fakeapi, now one fake among
+// mode) at the same paths, so the gateway and the server run their real code against it. It replaces the old fakeapi, now one fake among
 // several, with the clock, the failure switches and the timeline coming from the world.
 //
 // Before serving a response it rewrites the links in it to point back at itself, shifts every timestamp so the earliest race still to run
@@ -48,6 +48,8 @@ type tabAPI struct {
 	now      func() time.Time
 	base     string // what links in responses are rewritten to
 	shift    time.Duration
+	scale    float64   // SIM_WINDOW (window.go): the factor the day is squeezed by about pivot, after the shift (0 or 1: not squeezed)
+	pivot    time.Time // where the squeezed day starts
 	generate bool
 
 	origins map[string]bool   // scheme://host of every recorded URL, all rewritten to base
@@ -246,7 +248,15 @@ func (s *tabAPI) scratchStatusNow(meeting string) string {
 	return "LateScratched"
 }
 
+// tabSilk is TAB's own silk picture for a runner, <root>/silk/<name>: a PNG, which the gateway's /silks/tab fetches for the runners Sky's host has none for.
+var tabSilk = regexp.MustCompile(`^/v1/tab-info-service/racing/silk/([^/]+)$`)
+
 func (s *tabAPI) serve(w http.ResponseWriter, r *http.Request) {
+	if m := tabSilk.FindStringSubmatch(r.URL.EscapedPath()); m != nil {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(silkPNG(hash(m[1], "tabsilk")))
+		return
+	}
 	out, code := s.respond(r.URL.EscapedPath(), r.URL.RawQuery)
 	switch code {
 	case http.StatusNotFound:
@@ -274,6 +284,11 @@ func (s *tabAPI) respond(escapedPath, rawQuery string) ([]byte, int) {
 	body, ok := s.byKey[key(path, rawQuery)]
 	if !ok {
 		body, ok = s.byPath[strings.TrimRight(path, "/")]
+	}
+	if !ok && s.generate { // the futures markets, made up when the recording has none (futures.go): before made, whose pattern matches their paths too
+		if out, ok := s.futures(path, s.now()); ok {
+			return out, http.StatusOK
+		}
 	}
 	if !ok && s.generate {
 		body, ok = s.made(path)
@@ -434,9 +449,24 @@ func (s *tabAPI) latestMeetingsPath() (string, []byte) {
 // to run starts five minutes from now. A recording whose races are still ahead
 // keeps its real times.
 func (s *tabAPI) computeShift() time.Duration {
+	var earliest time.Time
+	for _, t := range s.startTimes() {
+		if earliest.IsZero() || t.Before(earliest) {
+			earliest = t
+		}
+	}
+	if earliest.IsZero() || !earliest.Before(s.now()) {
+		return 0
+	}
+	return s.now().Add(5 * time.Minute).Sub(earliest)
+}
+
+// startTimes are the recorded start times of the latest day's races that the day shift looks at: the ones still to run, or all of them when replaying
+// (a finished day moves too).
+func (s *tabAPI) startTimes() []time.Time {
 	body := s.latestMeetings()
 	if body == nil {
-		return 0
+		return nil
 	}
 	var m struct {
 		Meetings []struct {
@@ -447,24 +477,19 @@ func (s *tabAPI) computeShift() time.Duration {
 		} `json:"meetings"`
 	}
 	if json.Unmarshal(body, &m) != nil {
-		return 0
+		return nil
 	}
-	var earliest time.Time
+	var out []time.Time
 	for _, mt := range m.Meetings {
 		for _, r := range mt.Races {
 			t, err := time.Parse(time.RFC3339, r.StartTime)
-			if err != nil || (r.Status != "Normal" && !s.replay) { // replaying, a finished day moves too
+			if err != nil || (r.Status != "Normal" && !s.replay) {
 				continue
 			}
-			if earliest.IsZero() || t.Before(earliest) {
-				earliest = t
-			}
+			out = append(out, t)
 		}
 	}
-	if earliest.IsZero() || !earliest.Before(s.now()) {
-		return 0
-	}
-	return s.now().Add(5 * time.Minute).Sub(earliest)
+	return out
 }
 
 // made builds a race detail for a race the recording lacks, from a real one.
@@ -537,7 +562,8 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	}
 	names := s.names
 	s.mu.Unlock()
-	if s.shift == 0 && !s.replay && len(overrides) == 0 && len(scratches) == 0 {
+	tm := s.timeMap()
+	if tm.zero() && !s.replay && len(overrides) == 0 && len(scratches) == 0 {
 		return s.rewriteLinks(body), nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -546,8 +572,8 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	if err := dec.Decode(&v); err != nil {
 		return nil, err
 	}
-	if s.shift != 0 {
-		v = shiftTimes(v, s.shift)
+	if !tm.zero() {
+		v = shiftTimes(v, tm)
 	}
 	if days := s.dayOffset(); days != 0 {
 		v = shiftDates(v, days)
@@ -555,14 +581,14 @@ func (s *tabAPI) process(body []byte, path string) ([]byte, error) {
 	if s.replay {
 		applyReplay(v, s.now())
 		if top, _ := v.(map[string]any); top != nil && s.tote[path] != nil {
-			replayTote(top, s.now(), s.tote[path], s.shift)
+			replayTote(top, s.now(), s.tote[path], tm)
 		}
 		if top, _ := v.(map[string]any); top != nil {
 			if p := s.place[path]; p != nil {
-				replayPlace(top, s.now(), p, s.shift)
+				replayPlace(top, s.now(), p, tm)
 			}
 			if a := s.approx[path]; a != nil {
-				replayApprox(top, s.now(), a, s.shift)
+				replayApprox(top, s.now(), a, tm)
 			}
 		}
 	}
@@ -620,8 +646,8 @@ func applyStatus(v any, path string, overrides map[string]string) {
 	}
 }
 
-// shiftTimes moves every timestamp string in the response by d.
-func shiftTimes(v any, d time.Duration) any {
+// shiftTimes moves every timestamp string in the response by the time map.
+func shiftTimes(v any, d timeMap) any {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, e := range x {
@@ -638,7 +664,7 @@ func shiftTimes(v any, d time.Duration) any {
 				if strings.Contains(x, ".") {
 					layout = "2006-01-02T15:04:05.000Z07:00"
 				}
-				return t.Add(d).UTC().Format(layout)
+				return d.at(t).UTC().Format(layout)
 			}
 		}
 	}
