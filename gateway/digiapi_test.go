@@ -261,6 +261,8 @@ func TestDigiUpstreamServesTheEndpointsAddedForTheCrawl(t *testing.T) {
 		{"/races-vic-wings", "TabState=vic&date=20261026&LocationCode=gra&RacingType=r&server=a", "https://digi.example/races-vic-wings?LocationCode=gra&RacingType=r&TabState=vic&date=20261026&server=a"},
 		{"/view-divs-tab", "Date=2026-10-26&LocationCode=KEG&RaceNumber=2&Server=a&evil=1", "https://digi.example/view-divs-tab?Date=2026-10-26&LocationCode=KEG&RaceNumber=2&Server=a"},
 		{"/vizone/getarchivemetadata", "date=2026-10-26&trackcode=KEG&type=replay&number=3", "https://digi.example/vizone/getarchivemetadata?date=2026-10-26&number=3&trackcode=KEG&type=replay"},
+		{"/getradioframestores", "server=a", "https://digi.example/getradioframestores?server=a"},
+		{"/getradioframestores", "type=current&server=b&date=2026-12-09&dateMode=calendarDay&evil=1", "https://digi.example/getradioframestores?date=2026-12-09&dateMode=calendarDay&server=b&type=current"},
 	} {
 		if u, _, ok := d.Resolve(c.path, c.query, ScopeFull, time.Now()); !ok || u != c.want {
 			t.Errorf("%s?%s: %q %v, want %q", c.path, c.query, u, ok, c.want)
@@ -281,6 +283,11 @@ func TestDigiUpstreamServesTheEndpointsAddedForTheCrawl(t *testing.T) {
 		{"/vizone/updatereplay", "date=2026-10-26"}, // the write endpoints are never served
 		{"/vizone/updatevod", "date=2026-10-26"},
 		{"/getframestores", ""},
+		{"/getradioframestores", ""}, // no server: the API's round-robin gave an empty list
+		{"/getradioframestores", "type=full"},
+		{"/getradioframestores", "server=a&dateMode=localDay"},
+		{"/getradioframestores", "server=a&date=9/12/2026"},
+		{"/getradioframestores", "server=ab"},
 	} {
 		if _, _, ok := d.Resolve(c.path, c.query, ScopeFull, time.Now()); ok {
 			t.Errorf("%s?%s should be refused", c.path, c.query)

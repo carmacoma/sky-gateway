@@ -42,7 +42,7 @@ func newDigiUpstream(raw string, ttl, interval time.Duration) *digiUpstream {
 }
 
 var (
-	digiPath = regexp.MustCompile(`^/(meetings|races|racedetails|racerunners|racetips|raceresults|exoticresults|racepools|rundown|getliverundown|races-schedule-by-channel|tab-odd-runners-market-order|races-vic-wings|view-divs-tab|vizone/getarchivemetadata)$`)
+	digiPath = regexp.MustCompile(`^/(meetings|races|racedetails|racerunners|racetips|raceresults|exoticresults|racepools|rundown|getliverundown|races-schedule-by-channel|tab-odd-runners-market-order|races-vic-wings|view-divs-tab|vizone/getarchivemetadata|getradioframestores)$`)
 	// digiRequired are the parameters a path must have before it is passed on. For the three added for the crawl of the whole API (2026-11-10) it is what
 	// the spec requires, and for /view-divs-tab, whose parameters are all optional and whose bare form is "all records", a day and a venue, so it can't be
 	// used to sweep the dividend table.
@@ -50,6 +50,10 @@ var (
 		"/races-vic-wings":           {"TabState", "date", "LocationCode", "RacingType", "server"},
 		"/view-divs-tab":             {"Date", "LocationCode"},
 		"/vizone/getarchivemetadata": {"date", "trackcode", "type"},
+		// The radio framestores (which track is on which framestore through the day): its spec says POST, but a GET with the same names as query
+		// parameters gives the same answer (apiCollection, apis/digiapi/NOTES.md, 2026-12-09). Without a server the API round-robins across its four
+		// and gave an empty list that morning while each named server answered, so a server is required.
+		"/getradioframestores": {"server"},
 	}
 	// digiParams are the query parameters it passes on, each checked: the day, the state (tabState: whose card; trackState: where the track is), which of
 	// Sky's servers to ask (server: a, c...), the venue (Sky's code), the race, and the racing type (R, T, G) that the runner, detail and pool answers want.
@@ -85,6 +89,9 @@ var (
 		{"Server", regexp.MustCompile(`^[a-z]$`)},
 		{"type", regexp.MustCompile(`^[A-Za-z0-9_-]{1,20}$`)},
 		{"number", regexp.MustCompile(`^\d{1,2}$`)},
+		// /getradioframestores: dateMode dates a race after midnight by the broadcast card's day or the calendar's (its `type` is full or current, which
+		// the archive's `type` rule above lets through).
+		{"dateMode", regexp.MustCompile(`^(broadcastDay|calendarDay)$`)},
 	}
 )
 
