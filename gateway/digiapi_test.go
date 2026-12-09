@@ -22,6 +22,16 @@ func TestDigiUpstreamResolvesOnlyWhatItAllows(t *testing.T) {
 	if !ok || u != "https://digi.example/getliverundown?channelName1=sky&date=2026-10-26&includeBothChannels=false&jupiterId=63&server=a" {
 		t.Errorf("live rundown: %q %v", u, ok)
 	}
+	// The live rundown's parameters since the spec of 2026-12-09.
+	u, _, ok = d.Resolve("/getliverundown", "from=2026-12-09&to=2026-12-11&dayType=calendarDay&channelNames=sky,sr2&tabState=VIC&server=a", ScopeFull, time.Now())
+	if !ok || u != "https://digi.example/getliverundown?channelNames=sky%2Csr2&dayType=calendarDay&from=2026-12-09&server=a&tabState=VIC&to=2026-12-11" {
+		t.Errorf("live rundown, new parameters: %q %v", u, ok)
+	}
+	for _, q := range []string{"from=20261209", "to=tomorrow", "dayType=localDay", "channelNames=sky,", "channelNames=,sky", "channelNames=sky;sr2", "channelNames=sky%20sr2"} {
+		if _, _, ok := d.Resolve("/getliverundown", q, ScopeFull, time.Now()); ok {
+			t.Errorf("live rundown query %q should be refused", q)
+		}
+	}
 	u, _, ok = d.Resolve("/rundown", "before=20&after=20&date=2026-10-26&tabState=NSW&server=a", ScopeFull, time.Now())
 	if !ok || u != "https://digi.example/rundown?after=20&before=20&date=2026-10-26&server=a&tabState=NSW" {
 		t.Errorf("rundown: %q %v", u, ok)
