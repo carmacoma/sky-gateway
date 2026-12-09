@@ -97,9 +97,9 @@ Seen in the 2026-10-24 crawls, so the next steps can be sized.
 | --- | --- | --- |
 | TAB | Meetings, races, runners, prices, scratchings, results (via the gateway) | |
 | Tips feed (`/ott-tips`) | One message of rows (tipster, venue, race, place, runner number, `Special`, `Late`); a pick that was scratched is dropped | Whether it ever sends `Update` or `Delete` |
-| Data-DigiAPI | `/meetings` (66 for the day, many overseas), `/races`, `/racetips` (with the horse's name, tipster id, `Special`, `Late`, a fixed-odds price), `/racerunners` (ratings, early speed, wet predictor, last starts, trainer, rider, silk colour), `/raceresults`, `/exoticresults`, `/racepools`, `/racedetails` | `/rundown`, `/races-schedule-by-channel` and `/tab-odd-runners-market-order` came back empty; the full day's crawl is pending |
+| Data-DigiAPI | `/meetings` (66 for the day, many overseas), `/races`, `/racetips` (with the horse's name, tipster id, `Special`, `Late`, a fixed-odds price), `/racerunners` (ratings, early speed, wet predictor, last starts, trainer, rider, silk colour), `/raceresults`, `/exoticresults`, `/racepools`, `/racedetails` | `/tab-odd-runners-market-order` has never returned anything. Since this note: the channel schedule answers once it is given a `trackcode` (2026-10-26), `/rundown` answers only for `tabState=VIC`, and `/getliverundown` answers with its new parameters (2026-12-09). apiCollection `apis/digiapi/NOTES.md` has the detail |
 
-The DigiAPI's `/racetips` covers what `/ott-tips` does and adds names and ids, so one tips source could replace the other. That is a choice to make with real data from both for the same races, not before.
+The DigiAPI's `/racetips` covers what `/ott-tips` does and adds names and ids, so one tips source could replace the other. That is a choice to make with real data from both for the same races, not before. (Made with real data on 2026-10-26: `/racetips` holds only the form experts, with identical picks, and the feed has every tipster, race callers included. So the feed stays the source of picks, and `/racetips` adds only a stable `TipsterID`. apiCollection `apis/digiapi/NOTES.md`, "Tips: the feed against `/racetips`".)
 
 ## Open questions
 
