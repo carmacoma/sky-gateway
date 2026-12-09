@@ -92,6 +92,13 @@ var (
 		// /getradioframestores: dateMode dates a race after midnight by the broadcast card's day or the calendar's (its `type` is full or current, which
 		// the archive's `type` rule above lets through).
 		{"dateMode", regexp.MustCompile(`^(broadcastDay|calendarDay)$`)},
+		// /getliverundown's parameters since the spec of 2026-12-09: the days from and to (to not included, the API allows at most 7 days), whether a day
+		// starts at 7am (broadcastDay) or midnight (calendarDay), and a comma-separated list of channels (sky, sr2, stc; all three when left out). Its old
+		// jupiterId, channelName1, channelName2 and includeBothChannels are ignored by the API now (apiCollection, apis/digiapi/NOTES.md).
+		{"from", regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)},
+		{"to", regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)},
+		{"dayType", regexp.MustCompile(`^(broadcastDay|calendarDay)$`)},
+		{"channelNames", regexp.MustCompile(`^[A-Za-z0-9]{1,10}(,[A-Za-z0-9]{1,10}){0,9}$`)},
 	}
 )
 
