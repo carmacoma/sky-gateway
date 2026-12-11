@@ -23,6 +23,6 @@ The gateway and its stand-ins for the Sky racing systems. Owner: Brendan (GitHub
 
 ## Open
 
-- The removal of `gateway/` and `sim/` from the graphics repository (step 5 of stage 2). `fakeapi/` is gone (step 2, 2026-12-04) and `sim` is the only stand-in; the recording switch is `GATEWAY_RECORD=true` (#21), with a finished day uploaded to the object store.
-- The Tips Portal's half of the contract (step 6).
+- Stage 2 of the split is done (2026-12-05): `gateway/` and `sim/` are gone from the graphics repository, `fakeapi/` is retired and `sim` is the only stand-in, and the Tips Portal holds its pinned copy of the contract (tips-portal #82). The recording switch is `GATEWAY_RECORD=true` (#21), with a finished day uploaded to the object store.
+- The order of the open work across the repositories is `docs/superpowers/plans/2026-12-11-roadmap.md` in `carmacoma/2026-graphics-system-poc`. Next here: an `on-air` request may ask for a copy under 2 s old, within `TAB_RPS` (that repository's `2026-12-11-unified-on-air-state.md`, Task A1, after the latency baseline); #10 is measured on the NUC before it is merged.
 - An upstream that pushes (a WebSocket feed, an MQTT broker) is designed but not built: the paths `/<name>/state/<key>` and `/<name>/stream` are reserved (`gateway/contract/README.md`) and the design is `docs/EGRESS-GATEWAY.md`, "APIs that push: streams". The first will be TAB's WIFT feed (Brendan, 2026-12-04), through the gateway, which holds the session and the long poll; JSON only. Its notes and a test client are in `carmacoma/apiCollection`, `apis/wift/`.
